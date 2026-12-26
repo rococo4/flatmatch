@@ -35,6 +35,7 @@ unset APP_URL # адрес туннеля api прочитает из .env
 bot="$(printf 'url = "https://api.telegram.org/bot%s/getMe"' "$BOT_TOKEN" | curl -s -m 20 -K - \
   | sed -n 's/.*"username":"\([^"]*\)".*/\1/p')"
 [ -n "$bot" ] || die "Telegram не узнал токен. Проверь его и связь с api.telegram.org"
+export BOT_USERNAME="$bot"
 [ "$bot" != "$PROD_BOT" ] || die "это боевой бот @$bot: стенд с ним остановит прод. Заведи тестового у @BotFather и впиши BOT_TOKEN в .env.local"
 
 for cmd in docker go npm cloudflared; do

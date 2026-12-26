@@ -13,11 +13,7 @@ const (
 	AgeMax      = 99
 	AboutMaxLen = 300
 
-	// После стольких дней тишины бот спрашивает «Ещё ищешь?», ещё через столько
-	// без ответа карточка пропадает из ленты. Любой заход в приложение или ответ
-	// боту возвращает её обратно.
-	AskAfterDays  = 7
-	HideAfterDays = 10
+	HideAfterDays = 30
 )
 
 const (
@@ -31,8 +27,6 @@ const (
 	LookForHome   = "home"
 	LookForPeople = "people"
 )
-
-var Okrugs = []string{"ЦАО", "САО", "СВАО", "ВАО", "ЮВАО", "ЮАО", "ЮЗАО", "ЗАО", "СЗАО", "ЗелАО", "НАО", "ТАО"}
 
 type User struct {
 	ID         uuid.UUID
@@ -58,7 +52,6 @@ type About struct {
 	Text   string `json:"about"`
 }
 
-// Life — пять вопросов про быт. Пустая строка значит «не ответил».
 type Life struct {
 	Smoking  string `json:"smoking"`
 	Pets     string `json:"pets"`
@@ -74,7 +67,6 @@ type Search struct {
 	PriceMax *int     `json:"price_max"`
 }
 
-// Home — жильё, в которое человек зовёт соседа.
 type Home struct {
 	Kind      string
 	Station   string
@@ -87,14 +79,14 @@ type Home struct {
 	Deposit   *int
 }
 
-// FeedQuery — что лента не может узнать из самого смотрящего.
 type FeedQuery struct {
-	Stations []string  // станции в округах смотрящего
-	Okrugs   []string  // округа, где его жильё
-	Since    time.Time // только появившиеся позже; ноль — все
-	Skipped  bool      // вместе с теми, кого пролистали
+	Stations []string
+	Okrugs   []string
+	Skipped  bool
 	Limit    int
 }
+
+var Okrugs = []string{"ЦАО", "САО", "СВАО", "ВАО", "ЮВАО", "ЮАО", "ЮЗАО", "ЗАО", "СЗАО", "ЗелАО", "НАО", "ТАО"}
 
 func (a About) Validate() error {
 	return invalid(map[string]bool{
@@ -125,7 +117,6 @@ func (s Search) Validate() error {
 	})
 }
 
-// Validate проверяет всё, кроме станции: справочник знает только сервис.
 func (h Home) Validate() error {
 	return invalid(map[string]bool{
 		"kind":      h.Kind != "room" && h.Kind != "flat",
@@ -138,7 +129,6 @@ func (h Home) Validate() error {
 	})
 }
 
-// Cost — сколько жильё стоит в месяц с человека вместе со счетами.
 func (h Home) Cost() int {
 	if h.Bills == nil {
 		return h.Rent

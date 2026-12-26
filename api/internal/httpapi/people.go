@@ -78,11 +78,12 @@ func (a API) respond(w http.ResponseWriter, r *http.Request) {
 	a.json(w, map[string]entity.State{"state": state})
 }
 
-func (a API) pass(w http.ResponseWriter, r *http.Request)   { a.act(w, r, a.People.Pass) }
+func (a API) pass(w http.ResponseWriter, r *http.Request) { a.act(w, r, a.People.Pass) }
+
 func (a API) accept(w http.ResponseWriter, r *http.Request) { a.act(w, r, a.People.Accept) }
+
 func (a API) remove(w http.ResponseWriter, r *http.Request) { a.act(w, r, a.People.Remove) }
 
-// act — действие над человеком, на которое нечего ответить.
 func (a API) act(w http.ResponseWriter, r *http.Request,
 	do func(ctx context.Context, me entity.User, id uuid.UUID) error,
 ) {

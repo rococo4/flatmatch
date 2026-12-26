@@ -11,7 +11,7 @@ import { MatchScreen } from './screens/MatchScreen';
 import { PersonScreen } from './screens/PersonScreen';
 import { RespondScreen } from './screens/RespondScreen';
 import { FeedTab, ProfileTab, RepliesTab } from './screens/tabs';
-import { confirm, startParam } from './telegram';
+import { allowMessages, confirm, startParam } from './telegram';
 import { Avatar, DevNav, Empty, Toast } from './ui';
 
 type Tab = 'people' | 'replies' | 'me';
@@ -41,9 +41,9 @@ export function App() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  // Код рекламного размещения: важен только первый, лишний запрос не помешает.
+  // Откуда человек пришёл: код размещения или чужая карточка. Важен только первый.
   useEffect(() => {
-    const source = startParam().match(/^src_([a-z0-9_]{1,32})$/)?.[1];
+    const source = startParam().startsWith('s_') ? 'share' : startParam().match(/^src_([a-z0-9_]{1,32})$/)?.[1];
     if (source) api.saveSource(source).catch(() => undefined);
   }, []);
 
@@ -71,7 +71,10 @@ const aboutOf = ({ gender, age, mate, about }: Me): About => ({ gender, age, mat
 function Welcome({ me, setMe, stations }: Common) {
   const [draft, setDraft] = useState(() => aboutOf(me));
   const [askHome, setAskHome] = useState(false);
-  const join = async () => setMe(await api.saveAbout(draft));
+  const join = async () => {
+    setMe(await api.saveAbout(draft));
+    allowMessages();
+  };
 
   if (askHome) {
     // Сначала жильё, потом анкета: иначе бросивший на полпути попал бы в ленту как «Ищет жильё».
@@ -162,10 +165,10 @@ function Main({ me, setMe, stations }: Common) {
     }
   }, [open, loadCards]);
 
-  // Кнопка бота открывает приложение сразу на человеке.
+  // Кнопка бота (p_) и чужая ссылка (s_) открывают приложение сразу на человеке.
   const started = useRef(false);
   useEffect(() => {
-    const id = startParam().match(/^p_(.+)$/)?.[1];
+    const id = startParam().match(/^[ps]_(.+)$/)?.[1];
     if (id && !started.current) void openPerson(id);
     started.current = true;
   }, [openPerson]);
@@ -179,6 +182,7 @@ function Main({ me, setMe, stations }: Common) {
     home();
     if (state === 'match') await openPerson(person.id);
     else setToast('Отклик отправлен');
+    allowMessages();
   };
 
   /** Прекращает отношения и возвращает к списку. */
@@ -273,7 +277,7 @@ function Main({ me, setMe, stations }: Common) {
           <DevNav />
           {tab === 'people' && (feed === null
             ? <div className="feed" aria-busy="true" />
-            : <FeedTab person={current} hasHome={me.home !== null} search={me.search}
+            : <FeedTab me={me} person={current}
                 onAddHome={() => open({ name: 'myHome' })} onFilters={() => open({ name: 'filters' })}
                 onNext={() => next(current!.id)} onAgain={feed.skipped ? showSkipped : undefined}
                 onRespond={() => respond(current!)} onHome={() => open({ name: 'theirHome', person: current! })} />)}

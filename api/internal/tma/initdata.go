@@ -16,7 +16,6 @@ import (
 
 const clockSkew = 5 * time.Minute
 
-// User — кто открыл приложение.
 type User struct {
 	ID        int64  `json:"id"`
 	FirstName string `json:"first_name"`
@@ -104,6 +103,11 @@ func (v *Validator) Validate(raw string) (User, error) {
 	return user, nil
 }
 
+func Sign(botToken string, params url.Values) string {
+	params.Set("hash", hex.EncodeToString(NewValidator(botToken, 0).sign(params)))
+	return params.Encode()
+}
+
 func (v *Validator) sign(values url.Values) []byte {
 	mac := hmac.New(sha256.New, v.secret)
 	mac.Write([]byte(dataCheckString(values)))
@@ -151,11 +155,4 @@ func dataCheckString(values url.Values) string {
 		b.WriteString(values.Get(key))
 	}
 	return b.String()
-}
-
-// Sign подписывает данные запуска, как это делает Telegram. Нужна тестам и
-// входу из обычного браузера.
-func Sign(botToken string, params url.Values) string {
-	params.Set("hash", hex.EncodeToString(NewValidator(botToken, 0).sign(params)))
-	return params.Encode()
 }

@@ -1,4 +1,3 @@
-// Package people — лента и всё, что бывает между двумя людьми.
 package people
 
 import (
@@ -36,14 +35,12 @@ type Pairs interface {
 
 type Outbox interface {
 	Add(ctx context.Context, userID uuid.UUID, typ entity.EventType, peerID uuid.UUID) error
-	AddFirst(ctx context.Context, userID uuid.UUID, typ entity.EventType, peerID uuid.UUID) error
 }
 
-// Card — человек глазами другого.
 type Card struct {
 	User    entity.User
 	State   entity.State
-	Message string // что написал откликнувшийся
+	Message string
 	At      time.Time
 }
 
@@ -58,7 +55,6 @@ func New(users Users, pairs Pairs, outbox Outbox, log *slog.Logger) *Service {
 	return &Service{users: users, pairs: pairs, outbox: outbox, log: log}
 }
 
-// Feed возвращает ленту. skipped — она пуста, но есть кого показать ещё раз.
 func (s *Service) Feed(ctx context.Context, me entity.User) (found []entity.User, skipped bool, err error) {
 	if !me.Joined {
 		return nil, false, entity.ErrNotJoined
@@ -75,25 +71,6 @@ func (s *Service) ShowSkipped(ctx context.Context, me entity.User) error {
 	return s.pairs.ClearPasses(ctx, me.ID)
 }
 
-// Newcomer — лучший из тех, кто появился после since; false — никого.
-func (s *Service) Newcomer(ctx context.Context, me entity.User, since time.Time) (entity.User, bool, error) {
-	found, err := s.feed(ctx, me, entity.FeedQuery{Since: since, Limit: 1})
-	if err != nil || len(found) == 0 {
-		return entity.User{}, false, err
-	}
-	return found[0], true, nil
-}
-
-func (s *Service) feed(ctx context.Context, me entity.User, q entity.FeedQuery) ([]entity.User, error) {
-	q.Stations = stations.In(me.Search.Okrugs)
-	if me.Home != nil {
-		q.Okrugs = stations.Okrugs(me.Home.Station)
-	}
-	return s.users.Feed(ctx, me, q)
-}
-
-// Card открывает человека, если он в поиске или между вами уже есть отклик.
-// Порядок важен: отклик, пришедший между двумя запросами, найдёт второй.
 func (s *Service) Card(ctx context.Context, me entity.User, id uuid.UUID) (Card, error) {
 	listed, err := s.users.Listed(ctx, me, id)
 	if err != nil {
@@ -146,11 +123,9 @@ func (s *Service) Respond(ctx context.Context, me entity.User, id uuid.UUID, mes
 		return state, nil
 	}
 	s.queued(s.outbox.Add(ctx, id, entity.EventResponse, me.ID))
-	s.queued(s.outbox.AddFirst(ctx, me.ID, entity.EventFirstResponse, id))
 	return state, nil
 }
 
-// Accept соглашается на отклик. Повторное согласие — не ошибка.
 func (s *Service) Accept(ctx context.Context, me entity.User, id uuid.UUID) error {
 	card, err := s.Card(ctx, me, id)
 	if err != nil {
@@ -170,8 +145,6 @@ func (s *Service) Accept(ctx context.Context, me entity.User, id uuid.UUID) erro
 	return nil
 }
 
-// Remove прекращает отношения: забирает свой отклик, отказывает на чужой или
-// удаляет мэтч. Второму об этом не пишем.
 func (s *Service) Remove(ctx context.Context, me entity.User, id uuid.UUID) error {
 	for _, remove := range []func(context.Context, uuid.UUID, uuid.UUID) (bool, error){s.pairs.Withdraw, s.pairs.Close} {
 		if done, err := remove(ctx, me.ID, id); err != nil || done {
@@ -181,7 +154,6 @@ func (s *Service) Remove(ctx context.Context, me entity.User, id uuid.UUID) erro
 	return entity.ErrNotFound
 }
 
-// Responses — живые отклики и мэтчи, свежие сверху.
 func (s *Service) Responses(ctx context.Context, me entity.User) ([]Card, error) {
 	list, err := s.pairs.List(ctx, me.ID)
 	if err != nil {
@@ -204,13 +176,19 @@ func (s *Service) Responses(ctx context.Context, me entity.User) ([]Card, error)
 	return cards, nil
 }
 
+func (s *Service) feed(ctx context.Context, me entity.User, q entity.FeedQuery) ([]entity.User, error) {
+	q.Stations = stations.In(me.Search.Okrugs)
+	if me.Home != nil {
+		q.Okrugs = stations.Okrugs(me.Home.Station)
+	}
+	return s.users.Feed(ctx, me, q)
+}
+
 func (s *Service) announceMatch(ctx context.Context, a, b uuid.UUID) {
 	s.queued(s.outbox.Add(ctx, a, entity.EventMatched, b))
 	s.queued(s.outbox.Add(ctx, b, entity.EventMatched, a))
 }
 
-// queued: отклик уже сохранён и виден в приложении, без сообщения бота он не
-// становится ошибкой.
 func (s *Service) queued(err error) {
 	if err != nil {
 		s.log.Warn("queue a bot message", "error", err)

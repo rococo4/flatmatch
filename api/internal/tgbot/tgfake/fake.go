@@ -1,5 +1,3 @@
-// Package tgfake — Telegram для тестов и локального стенда: принимает те же
-// запросы, ничего никуда не шлёт и помнит всё, что сказал бот.
 package tgfake
 
 import (
@@ -17,6 +15,8 @@ import (
 	"flatmatch/api/internal/tgbot"
 )
 
+const idle = 200 * time.Millisecond
+
 type Server struct {
 	mu      sync.Mutex
 	nextID  int
@@ -27,7 +27,6 @@ type Server struct {
 	updates []tgbot.Update
 }
 
-// Sent — одно сообщение бота глазами получателя.
 type Sent struct {
 	ID       int            `json:"id"`
 	ChatID   int64          `json:"chat_id"`
@@ -36,23 +35,30 @@ type Sent struct {
 	Buttons  []tgbot.Button `json:"buttons"`
 }
 
+type fakeRequest struct {
+	ChatID     int64          `json:"chat_id"`
+	MessageID  int            `json:"message_id"`
+	UserID     int64          `json:"user_id"`
+	FileID     string         `json:"file_id"`
+	Text       string         `json:"text"`
+	CallbackID string         `json:"callback_query_id"`
+	Markup     tgbot.Keyboard `json:"reply_markup"`
+}
+
 func New() *Server { return &Server{photos: map[int64][]byte{}, fail: map[int64]tgbot.APIError{}} }
 
-// SetPhoto задаёт фото профиля, без него бот решит, что фото скрыто.
 func (f *Server) SetPhoto(userID int64, image []byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.photos[userID] = image
 }
 
-// Refuse заставляет отправку в чат падать; нулевой код снимает отказ.
 func (f *Server) Refuse(chatID int64, code int, description string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.fail[chatID] = tgbot.APIError{Code: code, Description: description}
 }
 
-// Push кладёт обновление, которое бот заберёт следующим опросом.
 func (f *Server) Push(u tgbot.Update) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -61,7 +67,6 @@ func (f *Server) Push(u tgbot.Update) {
 	f.updates = append(f.updates, u)
 }
 
-// Chat возвращает сообщения чата по порядку.
 func (f *Server) Chat(chatID int64) []Sent {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -74,7 +79,6 @@ func (f *Server) Chat(chatID int64) []Sent {
 	return out
 }
 
-// Chats — номера чатов, где бот что-то сказал.
 func (f *Server) Chats() []int64 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -88,7 +92,6 @@ func (f *Server) Chats() []int64 {
 	return out
 }
 
-// LastAck — всплывающий ответ на последнее нажатие кнопки.
 func (f *Server) LastAck() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -97,9 +100,6 @@ func (f *Server) LastAck() string {
 	}
 	return f.acks[len(f.acks)-1]
 }
-
-// idle — сколько пустой опрос висит в ответе, чтобы бот не крутился вхолостую.
-const idle = 200 * time.Millisecond
 
 func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if path.Base(r.URL.Path) == "getUpdates" && !f.hasUpdates() {
@@ -126,16 +126,6 @@ func (f *Server) hasUpdates() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.updates) > 0
-}
-
-type fakeRequest struct {
-	ChatID     int64          `json:"chat_id"`
-	MessageID  int            `json:"message_id"`
-	UserID     int64          `json:"user_id"`
-	FileID     string         `json:"file_id"`
-	Text       string         `json:"text"`
-	CallbackID string         `json:"callback_query_id"`
-	Markup     tgbot.Keyboard `json:"reply_markup"`
 }
 
 func (f *Server) reply(method string, r *http.Request) (any, *tgbot.APIError) {

@@ -1,4 +1,3 @@
-// Package outboxrepo — очередь сообщений бота.
 package outboxrepo
 
 import (
@@ -16,37 +15,16 @@ type Repo struct{ db *pgxpool.Pool }
 
 func New(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 
-// Add ставит сообщение в очередь. peerID — о ком оно, может быть uuid.Nil.
 func (r *Repo) Add(ctx context.Context, userID uuid.UUID, typ entity.EventType, peerID uuid.UUID) error {
 	return r.exec(ctx, typ, `INSERT INTO outbox (user_id, type, peer_id)
 		VALUES ($1, $2, nullif($3, '00000000-0000-0000-0000-000000000000'::uuid))`, userID, typ, peerID)
 }
 
-// AddFirst ставит сообщение, если такого человеку ещё никогда не слали.
-func (r *Repo) AddFirst(ctx context.Context, userID uuid.UUID, typ entity.EventType, peerID uuid.UUID) error {
-	return r.exec(ctx, typ, `INSERT INTO outbox (user_id, type, peer_id) SELECT $1, $2, $3
-		WHERE NOT EXISTS (SELECT 1 FROM outbox WHERE user_id = $1 AND type = $2)`, userID, typ, peerID)
-}
-
-// AddReview просит модератора взглянуть на анкету. Несколько правок подряд
-// дают одну карточку.
 func (r *Repo) AddReview(ctx context.Context, userID uuid.UUID) error {
 	return r.exec(ctx, entity.EventReview, `INSERT INTO outbox (user_id, type) SELECT $1, 'review'
 		WHERE NOT EXISTS (SELECT 1 FROM outbox WHERE user_id = $1 AND type = 'review' AND done_at IS NULL)`, userID)
 }
 
-// AskStale спрашивает «Ещё ищешь?» тех, кто пропал, по разу на каждую пропажу.
-func (r *Repo) AskStale(ctx context.Context) error {
-	return r.exec(ctx, entity.EventStillSearching, fmt.Sprintf(`
-		INSERT INTO outbox (user_id, type) SELECT u.id, 'still_searching' FROM users u
-		WHERE u.joined_at IS NOT NULL AND u.shown AND NOT u.banned AND NOT u.push_blocked
-		  AND u.seen_at < now() - interval '%d days'
-		  AND NOT EXISTS (SELECT 1 FROM outbox o
-			WHERE o.user_id = u.id AND o.type = 'still_searching' AND o.created_at > u.seen_at)`,
-		entity.AskAfterDays))
-}
-
-// Pending отдаёт неотправленное по порядку. Что не ушло за сутки, уже не новость.
 func (r *Repo) Pending(ctx context.Context, limit int) ([]entity.Event, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT o.id, o.user_id, o.type, coalesce(o.peer_id, '00000000-0000-0000-0000-000000000000')

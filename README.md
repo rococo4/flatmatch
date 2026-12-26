@@ -197,6 +197,7 @@ docker compose start api
 | Переменная | По умолчанию | Зачем |
 | --- | --- | --- |
 | `BOT_TOKEN` | обязательна | Bot API и проверка подписи initData |
+| `BOT_USERNAME` | `flatmatch_finder_bot` | Бот в ссылке «Поделиться карточкой» |
 | `DATABASE_URL` | обязательна | Postgres |
 | `APP_URL` | обязательна с ботом | HTTPS-адрес приложения для кнопок бота |
 | `BOT_POLLING_ENABLED` | `true` | `false` — без бота и его сообщений |

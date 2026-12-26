@@ -1,4 +1,3 @@
-// Package profile — всё, что человек рассказывает о себе.
 package profile
 
 import (
@@ -26,12 +25,11 @@ type Users interface {
 	SaveSearch(ctx context.Context, id uuid.UUID, s entity.Search) error
 	SaveShown(ctx context.Context, id uuid.UUID, shown bool) error
 	SaveSource(ctx context.Context, id uuid.UUID, source string) error
-	SaveHome(ctx context.Context, id uuid.UUID, h entity.Home) (added bool, err error)
+	SaveHome(ctx context.Context, id uuid.UUID, h entity.Home) error
 	DeleteHome(ctx context.Context, id uuid.UUID) error
 }
 
 type Outbox interface {
-	Add(ctx context.Context, userID uuid.UUID, typ entity.EventType, peerID uuid.UUID) error
 	AddReview(ctx context.Context, userID uuid.UUID) error
 }
 
@@ -52,11 +50,12 @@ type Service struct {
 	log      *slog.Logger
 }
 
+var sourceCode = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+
 func New(users Users, outbox Outbox, photos Photos, telegram Telegram, log *slog.Logger) *Service {
 	return &Service{users: users, outbox: outbox, photos: photos, telegram: telegram, log: log}
 }
 
-// Me возвращает свою анкету. Пока фото нет, пробует взять его из Telegram.
 func (s *Service) Me(ctx context.Context, u entity.User) entity.User {
 	if u.PhotoKey != "" {
 		return u
@@ -131,7 +130,6 @@ func (s *Service) SaveShown(ctx context.Context, u entity.User, shown bool) (ent
 	return s.users.ByID(ctx, u.ID)
 }
 
-// AddHomePhoto только кладёт файл: в жильё он попадёт, когда сохранят форму.
 func (s *Service) AddHomePhoto(u entity.User, image []byte) (string, error) {
 	return s.photos.Save(u.ID, image)
 }
@@ -148,16 +146,10 @@ func (s *Service) SaveHome(ctx context.Context, u entity.User, h entity.Home) (e
 		return entity.User{}, &entity.InvalidError{Fields: []string{"photos"}}
 	}
 
-	added, err := s.users.SaveHome(ctx, u.ID, h)
-	if err != nil {
+	if err := s.users.SaveHome(ctx, u.ID, h); err != nil {
 		return entity.User{}, err
 	}
 	s.dropHomePhotos(u, h.PhotoKeys)
-	if added {
-		if err := s.outbox.Add(ctx, u.ID, entity.EventHomeAdded, uuid.Nil); err != nil {
-			s.log.Warn("queue the home message", "user", u.ID, "error", err)
-		}
-	}
 	return s.changed(ctx, u.ID)
 }
 
@@ -169,9 +161,6 @@ func (s *Service) DeleteHome(ctx context.Context, u entity.User) (entity.User, e
 	return s.users.ByID(ctx, u.ID)
 }
 
-var sourceCode = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
-
-// SaveSource запоминает код рекламного размещения из ссылки startapp=src_<код>.
 func (s *Service) SaveSource(ctx context.Context, u entity.User, source string) error {
 	if !sourceCode.MatchString(source) {
 		return &entity.InvalidError{Fields: []string{"source"}}
@@ -179,7 +168,6 @@ func (s *Service) SaveSource(ctx context.Context, u entity.User, source string) 
 	return s.users.SaveSource(ctx, u.ID, source)
 }
 
-// changed перечитывает анкету после правки того, что смотрит модератор.
 func (s *Service) changed(ctx context.Context, id uuid.UUID) (entity.User, error) {
 	u, err := s.users.ByID(ctx, id)
 	if err != nil {

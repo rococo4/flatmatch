@@ -1,5 +1,3 @@
-// Package photostore хранит фотографии на диске. В базе лежат ключи вида
-// «<id владельца>/<случайное имя>.jpg», адрес собирается при выдаче.
 package photostore
 
 import (
@@ -18,13 +16,13 @@ import (
 
 const URLPrefix = "/media/"
 
+type Dir struct{ root string }
+
 var extensions = map[string]string{
 	"image/jpeg": ".jpg",
 	"image/png":  ".png",
 	"image/webp": ".webp",
 }
-
-type Dir struct{ root string }
 
 func NewDir(root string) (*Dir, error) {
 	if err := os.MkdirAll(root, 0o750); err != nil {
@@ -33,8 +31,6 @@ func NewDir(root string) (*Dir, error) {
 	return &Dir{root: root}, nil
 }
 
-// Save кладёт картинку владельца и возвращает её ключ. Тип берётся из самого
-// файла, а не из того, что сказал клиент.
 func (d *Dir) Save(owner uuid.UUID, image []byte) (string, error) {
 	ext, ok := extensions[http.DetectContentType(image)]
 	if !ok {
@@ -60,7 +56,6 @@ func (d *Dir) Delete(key string) error {
 	return nil
 }
 
-// Owns — ключ выдан этому владельцу, а не подсмотрен у другого.
 func Owns(owner uuid.UUID, key string) bool {
 	name, ok := strings.CutPrefix(key, owner.String()+"/")
 	return ok && filepath.IsLocal(name) && !strings.ContainsAny(name, `/\`)
@@ -73,7 +68,6 @@ func URL(key string) string {
 	return URLPrefix + key
 }
 
-// Handler отдаёт файлы, но не списки каталогов: в них видны чужие ключи.
 func (d *Dir) Handler() http.Handler {
 	files := http.StripPrefix(URLPrefix, http.FileServer(http.Dir(d.root)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +80,6 @@ func (d *Dir) Handler() http.Handler {
 	})
 }
 
-// path не выпускает ключ за пределы хранилища.
 func (d *Dir) path(key string) string {
 	return filepath.Join(d.root, filepath.Clean("/"+filepath.FromSlash(key)))
 }

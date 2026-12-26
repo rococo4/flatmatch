@@ -1,9 +1,5 @@
 -- +goose Up
 
--- Схема начинается с чистого листа: модель поисков, зон, точек и пулов удалена
--- вместе с миграциями 0001–0013. На базе со старой схемой эта миграция упадёт
--- на первой же таблице, и api не поднимется: такую базу создают заново.
-
 CREATE TABLE users (
     id       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     tg_id    bigint NOT NULL UNIQUE,
@@ -11,21 +7,18 @@ CREATE TABLE users (
     username text   NULL,
     source   text   NULL,
 
-    -- «О тебе»
     photo_key text     NULL,
     gender    text     NULL CHECK (gender IN ('male', 'female')),
     age       smallint NULL CHECK (age BETWEEN 18 AND 99),
     mate      text     NOT NULL DEFAULT 'any' CHECK (mate IN ('any', 'male', 'female')),
     about     text     NULL CHECK (char_length(about) BETWEEN 1 AND 300),
 
-    -- Быт: каждый ответ по желанию
     smoking  text NULL CHECK (smoking IN ('no', 'outside', 'home')),
     pets     text NULL CHECK (pets IN ('have', 'fine', 'allergy')),
     cleaning text NULL CHECK (cleaning IN ('at_once', 'schedule', 'as_it_goes')),
     guests   text NULL CHECK (guests IN ('quiet', 'sometimes', 'often')),
     expenses text NULL CHECK (expenses IN ('equally', 'receipts', 'separate')),
 
-    -- «Что ищешь»: фильтры, они же видны в карточке. Пусто — неважно
     look_for  text   NOT NULL DEFAULT 'all' CHECK (look_for IN ('all', 'home', 'people')),
     okrugs    text[] NOT NULL DEFAULT '{}'
               CHECK (okrugs <@ ARRAY['ЦАО', 'САО', 'СВАО', 'ВАО', 'ЮВАО', 'ЮАО',
@@ -33,18 +26,17 @@ CREATE TABLE users (
     price_min int    NULL CHECK (price_min >= 0),
     price_max int    NULL CHECK (price_max > 0),
 
-    joined_at    timestamptz NULL, -- анкета заполнена впервые
+    joined_at    timestamptz NULL,
     shown        boolean     NOT NULL DEFAULT true,
     banned       boolean     NOT NULL DEFAULT false,
     push_blocked boolean     NOT NULL DEFAULT false,
     seen_at      timestamptz NOT NULL DEFAULT now(),
-    created_at   timestamptz NOT NULL DEFAULT now(), -- открыл впервые: для счёта «открыли → заполнили»
+    created_at   timestamptz NOT NULL DEFAULT now(),
 
     CHECK (price_min <= price_max),
     CHECK (joined_at IS NULL OR num_nulls(photo_key, gender, age, about) = 0)
 );
 
--- Жильё одно на человека. Есть строка — статус «Есть жильё», нет — «Ищет жильё».
 CREATE TABLE homes (
     user_id    uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
     kind       text   NOT NULL CHECK (kind IN ('room', 'flat')),
@@ -59,10 +51,6 @@ CREATE TABLE homes (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Одна строка на пару. Состояние выражено датами:
---   ждёт ответа — обе пусты; мэтч — только matched_at;
---   отказ — только closed_at; удалённый мэтч — обе заполнены.
--- Отказ действует неделю, потом строки как будто нет. Удалённый мэтч — навсегда.
 CREATE TABLE responses (
     from_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     to_id      uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -83,7 +71,6 @@ CREATE TABLE passes (
     PRIMARY KEY (user_id, target_id)
 );
 
--- Очередь сообщений бота. Текст собирается при отправке, здесь только повод.
 CREATE TABLE outbox (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -91,7 +78,7 @@ CREATE TABLE outbox (
                                              'new_person', 'still_searching', 'review')),
     peer_id    uuid NULL REFERENCES users (id) ON DELETE CASCADE,
     created_at timestamptz NOT NULL DEFAULT now(),
-    done_at    timestamptz NULL -- отправлено или больше не нужно
+    done_at    timestamptz NULL
 );
 CREATE INDEX outbox_pending ON outbox (id) WHERE done_at IS NULL;
 CREATE INDEX outbox_user ON outbox (user_id, type, created_at);

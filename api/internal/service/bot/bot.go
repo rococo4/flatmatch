@@ -1,5 +1,3 @@
-// Package bot — всё, что Flat Match говорит в чате: приветствие, сообщения об
-// откликах, ответы на кнопки и карточки для модератора.
 package bot
 
 import (
@@ -9,7 +7,6 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -18,8 +15,12 @@ import (
 	"flatmatch/api/internal/tgbot"
 )
 
-//go:embed start.jpg
-var startPhoto []byte
+const (
+	actAccept  = "yes"
+	actDecline = "no"
+	actBan     = "ban"
+	actUnban   = "unban"
+)
 
 type Telegram interface {
 	Send(ctx context.Context, m tgbot.Outgoing) error
@@ -30,22 +31,17 @@ type Telegram interface {
 type Users interface {
 	ByID(ctx context.Context, id uuid.UUID) (entity.User, error)
 	ByTelegramID(ctx context.Context, tgID int64) (entity.User, error)
-	SaveShown(ctx context.Context, id uuid.UUID, shown bool) error
 	SaveBanned(ctx context.Context, id uuid.UUID, banned bool) error
 	SavePushBlocked(ctx context.Context, id uuid.UUID, blocked bool) error
-	Away(ctx context.Context) (map[uuid.UUID]time.Time, error)
 }
 
 type People interface {
 	Card(ctx context.Context, me entity.User, id uuid.UUID) (people.Card, error)
 	Accept(ctx context.Context, me entity.User, id uuid.UUID) error
 	Remove(ctx context.Context, me entity.User, id uuid.UUID) error
-	Newcomer(ctx context.Context, me entity.User, since time.Time) (entity.User, bool, error)
 }
 
 type Outbox interface {
-	Add(ctx context.Context, userID uuid.UUID, typ entity.EventType, peerID uuid.UUID) error
-	AskStale(ctx context.Context) error
 	Pending(ctx context.Context, limit int) ([]entity.Event, error)
 	Done(ctx context.Context, id int64) error
 }
@@ -65,6 +61,9 @@ type Service struct {
 	log           *slog.Logger
 }
 
+//go:embed start.jpg
+var startPhoto []byte
+
 func New(telegram Telegram, users Users, people People, outbox Outbox, photos Photos,
 	appURL string, moderatorChat int64, log *slog.Logger,
 ) *Service {
@@ -72,7 +71,6 @@ func New(telegram Telegram, users Users, people People, outbox Outbox, photos Ph
 		appURL: appURL, moderatorChat: moderatorChat, log: log}
 }
 
-// Handle отвечает на одно обновление из Telegram.
 func (s *Service) Handle(ctx context.Context, u tgbot.Update) {
 	var err error
 	switch {
@@ -86,11 +84,10 @@ func (s *Service) Handle(ctx context.Context, u tgbot.Update) {
 	}
 }
 
-// greet отвечает на любое сообщение: других команд у бота нет.
 func (s *Service) greet(ctx context.Context, chatID int64) error {
 	u, err := s.users.ByTelegramID(ctx, chatID)
 	if err == nil {
-		err = s.users.SavePushBlocked(ctx, u.ID, false) // пишет сам — значит, разблокировал
+		err = s.users.SavePushBlocked(ctx, u.ID, false)
 	}
 	if err != nil && !errors.Is(err, entity.ErrNotFound) {
 		return err
@@ -100,19 +97,9 @@ func (s *Service) greet(ctx context.Context, chatID int64) error {
 	})
 }
 
-// Кнопки под сообщениями: «действие» или «действие:<id человека>».
-const (
-	actAccept  = "yes"
-	actDecline = "no"
-	actSearch  = "search"
-	actFound   = "found"
-	actBan     = "ban"
-	actUnban   = "unban"
-)
-
 func (s *Service) answer(ctx context.Context, c tgbot.Callback) error {
 	action, rawID, _ := strings.Cut(c.Data, ":")
-	id, _ := uuid.Parse(rawID) // без id останется uuid.Nil, такого человека нет
+	id, _ := uuid.Parse(rawID)
 
 	var (
 		reply string
@@ -146,10 +133,6 @@ func (s *Service) act(ctx context.Context, me entity.User, action string, id uui
 		err = s.people.Accept(ctx, me, id)
 	case actDecline:
 		reply, err = "Скрыл на неделю", s.people.Remove(ctx, me, id)
-	case actSearch:
-		reply, err = "Ищем дальше", s.users.SaveShown(ctx, me.ID, true)
-	case actFound:
-		reply, err = "Поздравляю! Карточку спрятал", s.users.SaveShown(ctx, me.ID, false)
 	}
 	if errors.Is(err, entity.ErrNotFound) {
 		return "Отклика уже нет", nil
@@ -171,7 +154,6 @@ func banButton(id uuid.UUID) []tgbot.Button {
 	return []tgbot.Button{{Text: "Забанить", Data: actBan + ":" + id.String()}}
 }
 
-// open — кнопка, которая открывает приложение на нужном человеке.
 func (s *Service) open(text, param string) []tgbot.Button {
 	link := s.appURL
 	if param != "" {

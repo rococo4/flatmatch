@@ -1,8 +1,3 @@
-// devtelegram притворяется Telegram на своей машине: бот пишет сюда, а не
-// людям. На странице видны все чаты, кнопки под сообщениями работают.
-//
-//	go run ./cmd/devtelegram
-//	TELEGRAM_API_URL=http://localhost:8099 go run ./cmd/api
 package main
 
 import (
@@ -16,6 +11,11 @@ import (
 	"flatmatch/api/internal/tgbot/tgfake"
 )
 
+type chat struct {
+	ID       int64
+	Messages []tgfake.Sent
+}
+
 var page = template.Must(template.New("page").Funcs(template.FuncMap{
 	"html": func(s string) template.HTML { return template.HTML(s) }, //nolint:gosec // разметку собрал наш же бот
 }).Parse(`<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="3"><title>Чаты бота</title>
@@ -26,11 +26,6 @@ form{display:inline}button{margin:6px 6px 0 0}</style>
 {{range .}}<section><b>Чат {{.ID}}</b>{{range .Messages}}<div class="m"><p>{{if .HasPhoto}}🖼 {{end}}{{html .Text}}</p>{{$m := .}}{{range .Buttons}}{{if .Web}}<a href="{{.Web.URL}}">{{.Text}}</a> {{else}}<form method="post" action="/press">
 <input type="hidden" name="chat" value="{{$m.ChatID}}"><input type="hidden" name="message" value="{{$m.ID}}">
 <input type="hidden" name="data" value="{{.Data}}"><button>{{.Text}}</button></form>{{end}}{{end}}</div>{{end}}</section>{{end}}`))
-
-type chat struct {
-	ID       int64
-	Messages []tgfake.Sent
-}
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8099", "where to listen")

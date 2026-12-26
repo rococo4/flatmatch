@@ -127,6 +127,8 @@ textarea { display: block; width: 100%; padding: 12px 16px; border: 0; outline: 
 
 .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 32px; text-align: center; text-wrap: balance; }
 .empty img { border-radius: 20px; }
+.stack { display: grid; gap: 8px; }
+.stack .button { padding: 0 24px; }
 .empty p { margin-top: 8px; color: var(--hint); }
 
 .tabs { display: flex; }

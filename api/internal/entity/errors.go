@@ -6,14 +6,13 @@ import (
 	"strings"
 )
 
+type InvalidError struct{ Fields []string }
+
 var (
 	ErrNotFound  = errors.New("not found")
 	ErrNotJoined = errors.New("the questionnaire is not filled in yet")
 	ErrBadImage  = errors.New("the file is not a jpeg, png or webp image")
 )
-
-// InvalidError называет поля, которые не прошли проверку.
-type InvalidError struct{ Fields []string }
 
 func (e *InvalidError) Error() string { return "invalid fields: " + strings.Join(e.Fields, ", ") }
 

@@ -1,8 +1,3 @@
-// devseed наполняет локальную базу выдуманными людьми. Повторный запуск
-// обновляет тех же самых.
-//
-//	go run ./cmd/devseed                 люди и жильё
-//	go run ./cmd/devseed -to 777000001   ещё и отклики этому человеку
 package main
 
 import (
@@ -27,9 +22,6 @@ import (
 
 const firstTelegramID = 900000001
 
-//go:embed photos
-var photos embed.FS
-
 type mock struct {
 	name, photo string
 	about       entity.About
@@ -37,8 +29,11 @@ type mock struct {
 	search      entity.Search
 	home        *entity.Home
 	homePhotos  []string
-	message     string // чем откликается на -to; пусто — не откликается
+	message     string
 }
+
+//go:embed photos
+var photos embed.FS
 
 func mocks() []mock {
 	n := func(v int) *int { return &v }
@@ -174,7 +169,7 @@ func seed(ctx context.Context, users *usersrepo.Repo, store *photostore.Dir, tgI
 		}
 		m.home.PhotoKeys = append(m.home.PhotoKeys, key)
 	}
-	if _, err = users.SaveHome(ctx, u.ID, *m.home); err != nil {
+	if err = users.SaveHome(ctx, u.ID, *m.home); err != nil {
 		return u, err
 	}
 	return users.ByID(ctx, u.ID)

@@ -1,17 +1,16 @@
 import { type ReactNode } from 'react';
 
-import type { Card, Me, Person, Search } from '../api';
-import { ago, hasFilters, homeCost, homeTitle, nameAge, priceRange, QUESTIONS, status, unanswered } from '../format';
-import { openChat } from '../telegram';
+import type { Card, Me, Person } from '../api';
+import { ago, hasFilters, homeCost, homeTitle, nameAge, priceRange, QUESTIONS, shareLabel, shareText, status, unanswered } from '../format';
+import { openChat, share } from '../telegram';
 import { Action, Avatar, Cell, Chevron, Empty, FilterIcon, Pencil, Plus, Section, Thumb, Title, Toggle } from '../ui';
 import { PersonCard } from './PersonCard';
 
 /* Люди */
 
 interface FeedProps {
+  me: Me;
   person: Person | undefined;
-  hasHome: boolean;
-  search: Search;
   onAddHome: () => void;
   onFilters: () => void;
   onNext: () => void;
@@ -21,24 +20,23 @@ interface FeedProps {
   onHome: () => void;
 }
 
-export function FeedTab({ person, hasHome, search, onAddHome, onFilters, onNext, onAgain, onRespond, onHome }: FeedProps) {
+export function FeedTab({ me, person, onAddHome, onFilters, onNext, onAgain, onRespond, onHome }: FeedProps) {
   if (!person) {
-    const narrow = hasFilters(search);
+    const narrow = hasFilters(me.search);
     return (
       <Empty title="Пока всё" picture action={
-        <div style={{ display: 'grid', gap: 8 }}>
+        <div className="stack">
           {onAgain && <Action onClick={onAgain}>Показать ещё раз</Action>}
-          <button type="button" className={onAgain ? 'button second' : 'button'} style={{ padding: '0 24px' }} onClick={onFilters}>{narrow ? 'Изменить фильтры' : 'Указать округ и цену'}</button>
+          {narrow && <button type="button" className="button second" onClick={onFilters}>Изменить фильтры</button>}
+          {me.shown && <button type="button" className="button second" onClick={() => share(me.share, shareText(me))}>{shareLabel(me)}</button>}
         </div>
-      }>
-        Напишу, когда появятся новые люди.{narrow ? ' Или расширь поиск.' : ' Чтобы не присылать лишнего, укажи округ и цену.'}
-      </Empty>
+      }>{narrow ? 'Под твои фильтры больше никого нет.' : 'Новых людей пока нет. Загляни позже.'}</Empty>
     );
   }
   return (
     <div className="feed">
       <div className="top">
-        {hasHome ? <span /> : <button type="button" className="button small call" onClick={onAddHome}><Plus />Добавить жильё</button>}
+        {me.home ? <span /> : <button type="button" className="button small call" onClick={onAddHome}><Plus />Добавить жильё</button>}
         <button type="button" className="button small second" onClick={onFilters}><FilterIcon />Фильтры</button>
       </div>
       <PersonCard key={person.id} person={person} onHome={onHome} />
@@ -113,6 +111,7 @@ export function ProfileTab({ me, onAbout, onFilters, onLife, onHome, onShown }: 
           <p style={{ marginTop: 8, color: 'var(--hint)', textWrap: 'balance', overflowWrap: 'anywhere' }}>{me.about}</p>
         </div>
       </div>
+      {me.shown && <button type="button" className="button second" onClick={() => share(me.share, shareText(me))}>{shareLabel(me)}</button>}
       <Section head="Что ищешь">
         <Cell title="Округ" value={me.search.okrugs.join(', ') || 'вся Москва'} onClick={onFilters} />
         <Cell title="Цена" value={priceRange(me.search.price_min, me.search.price_max) || 'любая'} onClick={onFilters} />

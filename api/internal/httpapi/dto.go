@@ -17,8 +17,6 @@ type photoDTO struct {
 	URL string `json:"url"`
 }
 
-// homeDTO ходит в обе стороны: приложение возвращает то же, что получило, с
-// правками. Округ и адреса фото на входе не читаем.
 type homeDTO struct {
 	Kind      string     `json:"kind"`
 	Station   string     `json:"station"`
@@ -41,12 +39,13 @@ type meDTO struct {
 	Home   *homeDTO      `json:"home"`
 	Joined bool          `json:"joined"`
 	Shown  bool          `json:"shown"`
+	Share  string        `json:"share"`
 }
 
 type personDTO struct {
 	ID       uuid.UUID `json:"id"`
 	Name     string    `json:"name"`
-	NameDat  string    `json:"name_dat"` // «написать Ане»
+	NameDat  string    `json:"name_dat"`
 	Female   bool      `json:"female"`
 	Age      int       `json:"age"`
 	Photo    string    `json:"photo"`
@@ -58,19 +57,19 @@ type personDTO struct {
 }
 
 type cardDTO struct {
-	Person  personDTO    `json:"person"`
-	State   entity.State `json:"state"`
-	Message string       `json:"message"`
-	At      *time.Time   `json:"at"`
-	// Только после мэтча
+	Person   personDTO    `json:"person"`
+	State    entity.State `json:"state"`
+	Message  string       `json:"message"`
+	At       *time.Time   `json:"at"`
 	Username string       `json:"username"`
 	Life     *entity.Life `json:"life"`
 }
 
-func newMe(u entity.User) meDTO {
+func (a API) newMe(u entity.User) meDTO {
 	return meDTO{
 		About: u.About, Name: u.Name, Photo: photostore.URL(u.PhotoKey), Life: u.Life, Search: u.Search,
 		Home: newHome(u.Home), Joined: u.Joined, Shown: u.Shown,
+		Share: "https://t.me/" + a.BotUsername + "?startapp=s_" + u.ID.String(),
 	}
 }
 

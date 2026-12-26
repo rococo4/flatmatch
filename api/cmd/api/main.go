@@ -112,7 +112,7 @@ func wire(cfg config.Config, db *pgxpool.Pool, photos *photostore.Dir, log *slog
 	telegram := tgbot.NewClient(cfg.TelegramAPI, cfg.BotToken)
 	peopleSvc := people.New(users, pairsrepo.New(db), outbox, log)
 	api := httpapi.API{
-		Log: log, DB: db, Validator: tma.NewValidator(cfg.BotToken, cfg.InitDataTTL), Accounts: users,
+		BotUsername: cfg.BotUsername, Log: log, DB: db, Validator: tma.NewValidator(cfg.BotToken, cfg.InitDataTTL), Accounts: users,
 		Profile: profile.New(users, outbox, photos, telegram, log), People: peopleSvc, Photos: photos.Handler(),
 	}
 	return api.Handler(),

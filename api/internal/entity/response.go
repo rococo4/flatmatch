@@ -8,8 +8,6 @@ import (
 
 const MessageMaxLen = 500
 
-// Response — отклик. На пару людей он один, мэтч — это отклик, на который
-// ответили согласием.
 type Response struct {
 	FromID, ToID uuid.UUID
 	Message      string
@@ -26,7 +24,6 @@ const (
 	StateMatch    State = "match"
 )
 
-// StateFor — чем отклик является для одного из двоих.
 func (r Response) StateFor(me uuid.UUID) State {
 	switch {
 	case r.Matched:

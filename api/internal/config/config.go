@@ -19,6 +19,7 @@ type Config struct {
 	DatabaseURL      string
 	PhotoDir         string
 	BotToken         string
+	BotUsername      string
 	AppURL           string
 	TelegramAPI      string
 	InitDataTTL      time.Duration
@@ -36,7 +37,6 @@ func LoadDotEnv() error {
 	return nil
 }
 
-// Load собирает настройки из окружения и называет сразу все ошибки.
 func Load() (Config, error) {
 	if err := LoadDotEnv(); err != nil {
 		return Config{}, err
@@ -54,6 +54,7 @@ func Load() (Config, error) {
 		DatabaseURL: env("DATABASE_URL", ""),
 		PhotoDir:    env("PHOTO_DIR", "./.data/photos"),
 		BotToken:    env("BOT_TOKEN", ""),
+		BotUsername: env("BOT_USERNAME", "flatmatch_finder_bot"),
 		AppURL:      env("APP_URL", ""),
 		TelegramAPI: env("TELEGRAM_API_URL", "https://api.telegram.org"),
 	}

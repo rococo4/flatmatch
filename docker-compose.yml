@@ -47,6 +47,7 @@ services:
       # is the normal local-dev command. The API itself refuses to start
       # without these and says exactly which one is missing.
       BOT_TOKEN: ${BOT_TOKEN:-}
+      BOT_USERNAME: ${BOT_USERNAME:-flatmatch_finder_bot}
       APP_URL: ${APP_URL:-}
       BOT_POLLING_ENABLED: ${BOT_POLLING_ENABLED:-true}
       TMA_INITDATA_TTL: ${TMA_INITDATA_TTL:-24h}

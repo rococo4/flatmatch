@@ -11,23 +11,20 @@ import (
 
 const testToken = "7000000000:AAHtesttesttesttesttesttesttesttest0"
 
+const (
+	externallySignedInitData = "auth_date=1785672000" +
+		"&chat_instance=-1234567890123456789" +
+		"&chat_type=private" +
+		"&hash=56b5a9bc61d71e95749f1d0f65277317d95f457cd9c21ae8915640c8003a2068" +
+		"&query_id=AAE80EMLAAAAADzQQws6Dwtk" +
+		"&signature=EV1DQf_OTaQ1Mr3hMfh0JdlvCWjDVYii2clsYvaTk4HW318Olj4cngnSVLpDpPJ_BRv13rXSUupOHadYXzxeCA" +
+		"&user=%7B%22id%22%3A188993596%2C%22first_name%22%3A%22%D0%A1%D0%B5%D0%BD%D1%8F%22%2C" +
+		"%22last_name%22%3A%22%22%2C%22username%22%3A%22rococo_4%22%2C%22language_code%22%3A%22ru%22%2C" +
+		"%22is_premium%22%3Atrue%2C%22allows_write_to_pm%22%3Atrue%2C" +
+		"%22photo_url%22%3A%22https%3A%2F%2Ft.me%2Fi%2Fuserpic%2F320%2Fx.svg%22%7D"
+)
+
 var fixedNow = time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
-
-func newTestValidator(t *testing.T, ttl time.Duration) *Validator {
-	t.Helper()
-	v := NewValidator(testToken, ttl)
-	v.now = func() time.Time { return fixedNow }
-	return v
-}
-
-func validParams() url.Values {
-	return url.Values{
-		"user":          {`{"id":42,"first_name":"Арсений","last_name":"Лебедев","username":"arsenii","language_code":"ru","photo_url":"https://t.me/i/userpic/320/arsenii.jpg"}`},
-		"chat_instance": {"-1234567890123456789"},
-		"chat_type":     {"private"},
-		"auth_date":     {strconv.FormatInt(fixedNow.Unix(), 10)},
-	}
-}
 
 func TestValidateAcceptsGenuineInitData(t *testing.T) {
 	v := newTestValidator(t, 24*time.Hour)
@@ -42,19 +39,6 @@ func TestValidateAcceptsGenuineInitData(t *testing.T) {
 		t.Errorf("Validate() = %+v, want %+v", user, want)
 	}
 }
-
-const (
-	externallySignedInitData = "auth_date=1785672000" +
-		"&chat_instance=-1234567890123456789" +
-		"&chat_type=private" +
-		"&hash=56b5a9bc61d71e95749f1d0f65277317d95f457cd9c21ae8915640c8003a2068" +
-		"&query_id=AAE80EMLAAAAADzQQws6Dwtk" +
-		"&signature=EV1DQf_OTaQ1Mr3hMfh0JdlvCWjDVYii2clsYvaTk4HW318Olj4cngnSVLpDpPJ_BRv13rXSUupOHadYXzxeCA" +
-		"&user=%7B%22id%22%3A188993596%2C%22first_name%22%3A%22%D0%A1%D0%B5%D0%BD%D1%8F%22%2C" +
-		"%22last_name%22%3A%22%22%2C%22username%22%3A%22rococo_4%22%2C%22language_code%22%3A%22ru%22%2C" +
-		"%22is_premium%22%3Atrue%2C%22allows_write_to_pm%22%3Atrue%2C" +
-		"%22photo_url%22%3A%22https%3A%2F%2Ft.me%2Fi%2Fuserpic%2F320%2Fx.svg%22%7D"
-)
 
 func TestValidateAcceptsExternallySignedInitData(t *testing.T) {
 	user, err := newTestValidator(t, 24*time.Hour).Validate(externallySignedInitData)
@@ -191,5 +175,21 @@ func TestValidateDoesNotLeakTheToken(t *testing.T) {
 	}
 	if got := err.Error(); got == "" || strings.Contains(got, testToken) {
 		t.Fatalf("error message leaks the bot token: %q", got)
+	}
+}
+
+func newTestValidator(t *testing.T, ttl time.Duration) *Validator {
+	t.Helper()
+	v := NewValidator(testToken, ttl)
+	v.now = func() time.Time { return fixedNow }
+	return v
+}
+
+func validParams() url.Values {
+	return url.Values{
+		"user":          {`{"id":42,"first_name":"Арсений","last_name":"Лебедев","username":"arsenii","language_code":"ru","photo_url":"https://t.me/i/userpic/320/arsenii.jpg"}`},
+		"chat_instance": {"-1234567890123456789"},
+		"chat_type":     {"private"},
+		"auth_date":     {strconv.FormatInt(fixedNow.Unix(), 10)},
 	}
 }

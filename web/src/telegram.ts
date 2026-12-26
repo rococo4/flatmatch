@@ -14,6 +14,7 @@ import {
   mountViewport,
   openTelegramLink,
   popup,
+  requestWriteAccess,
   retrieveLaunchParams,
 } from '@telegram-apps/sdk-react';
 
@@ -55,6 +56,23 @@ export function openChat(username: string): void {
   const url = `https://t.me/${username}`;
   if (insideTelegram && openTelegramLink.isAvailable()) openTelegramLink(url);
   else window.open(url, '_blank');
+}
+
+/**
+ * Просит разрешить боту писать. Пришедший по ссылке не нажимал «Старт», и без
+ * этого бот не сможет сообщить ни об отклике, ни о мэтче. Тем, кто уже
+ * разрешил, Telegram ничего не показывает.
+ */
+export function allowMessages(): void {
+  if (!insideTelegram || !requestWriteAccess.isAvailable()) return;
+  requestWriteAccess().catch(() => undefined); // уже спрашиваем или клиент старый
+}
+
+/** Открывает выбор чата. Текст можно поправить перед отправкой. */
+export function share(url: string, text: string): void {
+  const link = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+  if (insideTelegram && openTelegramLink.isAvailable()) openTelegramLink(link);
+  else window.open(link, '_blank');
 }
 
 /** Закрывает приложение: человек окажется в чате с ботом. */

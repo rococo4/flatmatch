@@ -1,4 +1,3 @@
-// Package pgtest даёт каждому тесту свою пустую базу.
 package pgtest
 
 import (
@@ -45,7 +44,7 @@ func NewPool(t *testing.T) *pgxpool.Pool {
 
 func admin(t *testing.T, server, sql string) {
 	t.Helper()
-	ctx := context.Background() // t.Context() к моменту уборки уже отменён
+	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, server)
 	if err != nil {
 		t.Fatalf("connect to TEST_DATABASE_URL: %v", err)

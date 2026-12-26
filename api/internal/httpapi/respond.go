@@ -21,11 +21,10 @@ const (
 	maxPhoto = 10 << 20
 )
 
-var errBadRequest = errors.New("the request cannot be read")
-
 type meKey struct{}
 
-// authenticate узнаёт человека по подписи Telegram: Authorization: tma <initData>.
+var errBadRequest = errors.New("the request cannot be read")
+
 func (a API) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		scheme, raw, _ := strings.Cut(r.Header.Get("Authorization"), " ")
@@ -51,7 +50,6 @@ func (a API) authenticate(next http.Handler) http.Handler {
 	})
 }
 
-// me — кто прислал запрос. За authenticate он есть всегда.
 func me(r *http.Request) entity.User { return r.Context().Value(meKey{}).(entity.User) }
 
 func (a API) json(w http.ResponseWriter, body any) { a.write(w, http.StatusOK, body) }

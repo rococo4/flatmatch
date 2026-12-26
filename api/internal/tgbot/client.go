@@ -1,4 +1,3 @@
-// Package tgbot — та часть Bot API, которая нужна продукту.
 package tgbot
 
 import (
@@ -66,7 +65,6 @@ type Keyboard struct {
 	Rows [][]Button `json:"inline_keyboard"`
 }
 
-// Outgoing — сообщение в чат. С Photo текст становится подписью под ней.
 type Outgoing struct {
 	ChatID  int64
 	HTML    string
@@ -84,14 +82,12 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("telegram %s: %d %s", e.Method, e.Code, e.Description)
 }
 
-// Unreachable — человек закрыл боту дорогу: заблокировал его или удалил аккаунт.
 func Unreachable(err error) bool {
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && (apiErr.Code == http.StatusForbidden ||
 		strings.Contains(apiErr.Description, "chat not found"))
 }
 
-// Hopeless — повтор того же запроса ничего не изменит.
 func Hopeless(err error) bool {
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && apiErr.Code >= 400 && apiErr.Code < 500 &&
@@ -124,7 +120,7 @@ func (c *Client) Send(ctx context.Context, m Outgoing) error {
 			}
 			text = string(encoded)
 		}
-		_ = form.WriteField(name, text) // пишем в память, ошибиться нечему
+		_ = form.WriteField(name, text)
 	}
 	part, _ := form.CreateFormFile("photo", "photo")
 	_, _ = part.Write(m.Photo)
@@ -146,7 +142,6 @@ func (c *Client) AnswerCallback(ctx context.Context, id, text string) error {
 	return c.call(ctx, "answerCallbackQuery", map[string]any{"callback_query_id": id, "text": text}, nil)
 }
 
-// ProfilePhoto скачивает фото профиля в лучшем размере; nil — фото нет или скрыто.
 func (c *Client) ProfilePhoto(ctx context.Context, userID int64) ([]byte, error) {
 	var photos struct {
 		Photos [][]struct {
@@ -181,8 +176,6 @@ func (c *Client) ProfilePhoto(ctx context.Context, userID int64) ([]byte, error)
 	return io.ReadAll(io.LimitReader(resp.Body, maxPhotoSize))
 }
 
-// Poll отдаёт обновления обработчику по одному, пока жив ctx. Возвращается с
-// ошибкой, только если тем же токеном опрашивает кто-то ещё или токен негоден.
 func (c *Client) Poll(ctx context.Context, log *slog.Logger, handle func(context.Context, Update)) error {
 	var offset int64
 	for ctx.Err() == nil {
@@ -254,7 +247,6 @@ func (c *Client) do(ctx context.Context, method, contentType string, body io.Rea
 	return nil
 }
 
-// redact убирает токен: net/http кладёт адрес запроса в текст ошибки.
 func (c *Client) redact(err error) error {
 	return errors.New(strings.ReplaceAll(err.Error(), c.token, "<token>"))
 }

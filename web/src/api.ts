@@ -21,7 +21,7 @@ export interface Home {
   bills: number | null;
   deposit: number | null;
 }
-export interface Me extends About { name: string; photo: string; life: Life; search: Search; home: Home | null; joined: boolean; shown: boolean }
+export interface Me extends About { name: string; photo: string; life: Life; search: Search; home: Home | null; joined: boolean; shown: boolean; share: string }
 export interface Person {
   id: string;
   name: string;

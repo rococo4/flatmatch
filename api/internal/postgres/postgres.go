@@ -13,8 +13,6 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// Migrate доводит схему до последней версии. Глобального состояния goose не
-// касается, поэтому тесты могут поднимать базы параллельно.
 func Migrate(ctx context.Context, databaseURL string, fsys fs.FS, log *slog.Logger) error {
 	db, err := sql.Open("pgx", databaseURL)
 	if err != nil {

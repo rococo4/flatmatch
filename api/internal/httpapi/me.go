@@ -7,7 +7,7 @@ import (
 )
 
 func (a API) me(w http.ResponseWriter, r *http.Request) {
-	a.json(w, newMe(a.Profile.Me(r.Context(), me(r))))
+	a.json(w, a.newMe(a.Profile.Me(r.Context(), me(r))))
 }
 
 func (a API) saveAbout(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +52,6 @@ func (a API) deleteHome(w http.ResponseWriter, r *http.Request) {
 	a.saved(w, r, nil, func() (entity.User, error) { return a.Profile.DeleteHome(r.Context(), me(r)) })
 }
 
-// saved выполняет правку и отдаёт анкету целиком, чтобы экран не собирал её сам.
 func (a API) saved(w http.ResponseWriter, r *http.Request, err error, save func() (entity.User, error)) {
 	var u entity.User
 	if err == nil {
@@ -62,7 +61,7 @@ func (a API) saved(w http.ResponseWriter, r *http.Request, err error, save func(
 		a.error(w, r, err)
 		return
 	}
-	a.json(w, newMe(u))
+	a.json(w, a.newMe(u))
 }
 
 func (a API) addHomePhoto(w http.ResponseWriter, r *http.Request) {

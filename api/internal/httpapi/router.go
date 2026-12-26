@@ -1,4 +1,3 @@
-// Package httpapi — HTTP-интерфейс мини-приложения.
 package httpapi
 
 import (
@@ -55,13 +54,14 @@ type Pinger interface {
 }
 
 type API struct {
-	Log       *slog.Logger
-	DB        Pinger
-	Validator Validator
-	Accounts  Accounts
-	Profile   Profile
-	People    People
-	Photos    http.Handler
+	BotUsername string
+	Log         *slog.Logger
+	DB          Pinger
+	Validator   Validator
+	Accounts    Accounts
+	Profile     Profile
+	People      People
+	Photos      http.Handler
 }
 
 func (a API) Handler() http.Handler {

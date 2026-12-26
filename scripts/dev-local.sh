@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-export BOT_TOKEN=1:local APP_URL=https://flatmatch.local TELEGRAM_API_URL=http://127.0.0.1:8099
+export BOT_TOKEN=1:local BOT_USERNAME=flatmatch_local_bot APP_URL=https://flatmatch.local TELEGRAM_API_URL=http://127.0.0.1:8099
 export DATABASE_URL='postgres://flatmatch:flatmatch@localhost:5432/flatmatch_local?sslmode=disable'
 export PHOTO_DIR="$PWD/api/.data/local-photos" MODERATION_CHAT_ID=-100 BOT_POLLING_ENABLED=true API_ADDR=:8080 LOG_LEVEL=info
 

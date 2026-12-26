@@ -39,6 +39,17 @@ export function tidy<T extends Wish>(wish: T): T {
 
 export const status = (home: unknown) => (home ? 'Есть жильё' : 'Ищет жильё');
 
+/** Одной строкой: что за жильё или какое ищет. */
+export function summary({ home, okrugs, price_min, price_max }: Wish & { home: Home | null }): string {
+  if (home) return `${homeTitle(home)}, ${home.station}`;
+  return [status(home), okrugs.join(', ') || priceRange(price_min, price_max)].filter(Boolean).join(', ');
+}
+
+/** Своя карточка глазами других. */
+export const asPerson = (me: Me): Person => ({
+  ...me.wish, id: '', name: me.name, name_dat: me.name, female: me.gender === 'female', age: me.age, photo: me.photo, about: me.about, home: me.home,
+});
+
 export const nameAge = (person: Person) => `${person.name}, ${person.age}`;
 
 /** Объявление от первого лица, которое человек отправит в чат вместе со ссылкой. */
@@ -78,10 +89,10 @@ const option = (value: string, label: string, short = label.toLowerCase()) => ({
 
 export const QUESTIONS: Question[] = [
   { key: 'smoking', title: 'Курение', short: 'Курение', options: [option('no', 'Не курю'), option('outside', 'На улице'), option('home', 'Дома')] },
-  { key: 'pets', title: 'Домашние животные', short: 'Животные', options: [option('have', 'Есть'), option('fine', 'Не против'), option('allergy', 'Аллергия')] },
-  { key: 'cleaning', title: 'Уборка', short: 'Уборка', options: [option('at_once', 'Сразу'), option('schedule', 'По графику'), option('as_it_goes', 'Как выйдет')] },
-  { key: 'guests', title: 'Гости и шум', short: 'Гости', options: [option('quiet', 'Тихо'), option('sometimes', 'Иногда гости', 'иногда'), option('often', 'Часто гости', 'часто')] },
-  { key: 'expenses', title: 'Общие траты', short: 'Траты', options: [option('equally', 'Пополам'), option('receipts', 'По чекам'), option('separate', 'Раздельно')] },
+  { key: 'pets', title: 'Домашние животные', short: 'Животные', options: [option('have', 'Есть'), option('fine', 'Не против'), option('against', 'Против')] },
+  { key: 'cleaning', title: 'Уборка', short: 'Уборка', options: [option('tidy', 'За чистоту'), option('schedule', 'По графику'), option('as_it_goes', 'Как выйдет')] },
+  { key: 'guests', title: 'Гости', short: 'Гости', options: [option('none', 'Без гостей'), option('sometimes', 'Иногда гости', 'иногда'), option('often', 'Часто гости', 'часто')] },
+  { key: 'expenses', title: 'Общие траты', short: 'Траты', options: [option('equally', 'Пополам'), option('receipts', 'По чекам'), option('agreed', 'По договорённости', 'договоримся')] },
 ];
 
 export const unanswered = (life: Life) => QUESTIONS.filter((q) => !life[q.key]);
@@ -89,13 +100,15 @@ export const unanswered = (life: Life) => QUESTIONS.filter((q) => !life[q.key]);
 export const answerText = (q: Question, life: Life) => q.options.find((o) => o.value === life[q.key])?.short ?? '—';
 
 /**
- * Расходятся ли ответы. Про животных мешает только аллергия у одного при
- * животном у другого, в остальном любые два разных ответа — повод поговорить.
+ * Расходятся ли ответы. Про животных мешает только «против» у одного при животном
+ * у другого, «по договорённости» подходит к любому ответу, в остальном любые два
+ * разных ответа — повод поговорить.
  */
 export function differs(q: Question, a: Life, b: Life): boolean {
   const pair = [a[q.key], b[q.key]];
   if (pair.includes('')) return false;
-  if (q.key === 'pets') return pair.includes('allergy') && pair.includes('have');
+  if (q.key === 'pets') return pair.includes('against') && pair.includes('have');
+  if (q.key === 'expenses' && pair.includes('agreed')) return false;
   return pair[0] !== pair[1];
 }
 
@@ -109,7 +122,9 @@ export function errorText(error: unknown): string {
     case 'invalid':
       return error.fields.some((f) => f.startsWith('price')) ? 'Проверь цену: не больше 1 000 000 ₽' : 'Проверь, всё ли заполнено верно';
     case 'not_found':
-      return 'Этого человека уже нет в поиске';
+      return 'Эту карточку сейчас не открыть';
+    case 'too_many_photos':
+      return 'Слишком много фото. Попробуй через час';
     default:
       return 'Что-то сломалось. Попробуй ещё раз';
   }

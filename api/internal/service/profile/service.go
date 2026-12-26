@@ -2,6 +2,7 @@ package profile
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"regexp"
 	"slices"
@@ -37,6 +38,8 @@ type Outbox interface {
 type Photos interface {
 	Save(owner uuid.UUID, image []byte) (key string, err error)
 	Delete(key string) error
+	Sweep(owner uuid.UUID, keep []string) error
+	Has(key string) bool
 }
 
 type Telegram interface {
@@ -92,7 +95,7 @@ func (s *Service) SaveAbout(ctx context.Context, u entity.User, a entity.About) 
 }
 
 func (s *Service) SavePhoto(ctx context.Context, u entity.User, image []byte) (entity.User, error) {
-	key, err := s.photos.Save(u.ID, image)
+	key, err := s.store(u, image)
 	if err != nil {
 		return entity.User{}, err
 	}
@@ -142,7 +145,7 @@ func (s *Service) SaveShown(ctx context.Context, u entity.User, shown bool) (ent
 }
 
 func (s *Service) AddHomePhoto(u entity.User, image []byte) (string, error) {
-	return s.photos.Save(u.ID, image)
+	return s.store(u, image)
 }
 
 func (s *Service) SaveHome(ctx context.Context, u entity.User, h entity.Home) (entity.User, error) {
@@ -156,12 +159,20 @@ func (s *Service) SaveHome(ctx context.Context, u entity.User, h entity.Home) (e
 	if slices.ContainsFunc(h.PhotoKeys, func(key string) bool { return !photostore.Owns(u.ID, key) }) {
 		return entity.User{}, &entity.InvalidError{Fields: []string{"photos"}}
 	}
+	h.PhotoKeys = slices.DeleteFunc(h.PhotoKeys, func(key string) bool { return !s.photos.Has(key) })
 
 	if err := s.users.SaveHome(ctx, u.ID, h); err != nil {
 		return entity.User{}, err
 	}
 	s.dropHomePhotos(u, h.PhotoKeys)
-	return s.changed(ctx, u.ID)
+	saved, err := s.changed(ctx, u.ID)
+	if err != nil {
+		return entity.User{}, err
+	}
+	if err := s.photos.Sweep(u.ID, append(slices.Clone(h.PhotoKeys), saved.PhotoKey)); err != nil {
+		s.log.Warn("sweep abandoned photos", "user", u.ID, "error", err)
+	}
+	return saved, nil
 }
 
 func (s *Service) DeleteHome(ctx context.Context, u entity.User) (entity.User, error) {
@@ -190,6 +201,21 @@ func (s *Service) changed(ctx context.Context, id uuid.UUID) (entity.User, error
 		}
 	}
 	return u, nil
+}
+
+func (s *Service) store(u entity.User, image []byte) (string, error) {
+	key, err := s.photos.Save(u.ID, image)
+	if !errors.Is(err, entity.ErrTooManyPhotos) {
+		return key, err
+	}
+	used := []string{u.PhotoKey}
+	if u.Home != nil {
+		used = append(used, u.Home.PhotoKeys...)
+	}
+	if err := s.photos.Sweep(u.ID, used); err != nil {
+		return "", err
+	}
+	return s.photos.Save(u.ID, image)
 }
 
 func (s *Service) dropHomePhotos(u entity.User, keep []string) {

@@ -3,6 +3,7 @@ import {
   bindThemeParamsCssVars,
   bindViewportCssVars,
   copyTextToClipboard,
+  disableVerticalSwipes,
   expandViewport,
   init,
   isMiniAppDark,
@@ -11,6 +12,7 @@ import {
   mockTelegramEnv,
   mountBackButton,
   mountMiniAppSync,
+  mountSwipeBehavior,
   mountThemeParamsSync,
   mountViewport,
   openTelegramLink,
@@ -33,6 +35,9 @@ export function connect(): void {
   paint();
   isMiniAppDark.sub(paint);
   if (mountBackButton.isAvailable()) mountBackButton();
+  // Иначе, пока человек смахивает карточку, Telegram свернёт приложение.
+  if (mountSwipeBehavior.isAvailable()) mountSwipeBehavior();
+  if (disableVerticalSwipes.isAvailable()) disableVerticalSwipes();
   mountViewport()
     .then(() => {
       bindViewportCssVars();

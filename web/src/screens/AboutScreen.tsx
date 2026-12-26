@@ -2,7 +2,8 @@ import { useState } from 'react';
 
 import { ApiError, type About, type Me } from '../api';
 import { errorText } from '../format';
-import { Action, Avatar, Cell, FilePick, NumberField, Screen, Section, Segments, Title } from '../ui';
+import { useRequired } from '../required';
+import { Action, Avatar, FilePick, NumberField, Screen, Section, Segments, Title } from '../ui';
 
 interface Props {
   me: Me;
@@ -40,12 +41,16 @@ export function AboutScreen({ me, draft, onDraft, onPhoto, onDone, back }: Props
       setProblem(error instanceof ApiError && error.fields.length ? remains(error.fields) : errorText(error));
     }
   };
-  const submit = () =>
-    missing.length ? setProblem(remains(missing)) : guard(() => onDone(wantsHome));
+  const { left, wrong, ready } = useRequired(missing);
+  const submit = () => {
+    setProblem('');
+    if (ready()) return guard(() => onDone(wantsHome));
+  };
+  const note = problem || (left.length ? remains(left) : '');
 
   return (
     <Screen back={back} bar={<>
-      {problem && <div className="problem" role="alert">{problem}</div>}
+      {note && <div className="problem" role="alert">{note}</div>}
       <Action onClick={submit}>{!first ? 'Сохранить' : wantsHome ? 'Дальше: о жилье' : 'Показать людей'}</Action>
     </>}>
       <Title>О тебе</Title>
@@ -57,24 +62,27 @@ export function AboutScreen({ me, draft, onDraft, onPhoto, onDone, back }: Props
         </div>
       )}
       <Section>
-        <Cell title={me.name} sub={me.photo ? 'Фото увидят другие' : 'Добавь фото, где видно лицо'} before={<Avatar src={me.photo} size={60} />}
-          value={<FilePick className="link" onPick={(file) => void guard(() => onPhoto(file))}>{me.photo ? 'Изменить' : 'Добавить'}</FilePick>} />
+        <FilePick className={wrong('photo') ? 'cell wrong' : 'cell'} onPick={(file) => void guard(() => onPhoto(file))}>
+          <Avatar src={me.photo} size={60} />
+          <span className="main">{me.name}<span className="sub">{me.photo ? 'Фото увидят другие' : 'Добавь фото, где видно лицо'}</span></span>
+          <span className="link">{me.photo ? 'Изменить' : 'Добавить'}</span>
+        </FilePick>
       </Section>
       <Section>
-        <div className="cell">
+        <div className={wrong('gender') ? 'cell wrong' : 'cell'}>
           <span className="main">Ты</span>
           <Segments label="Ты" width={184} value={draft.gender} onChange={(gender) => onDraft({ ...draft, gender })}
             options={[{ value: 'male', label: 'Парень' }, { value: 'female', label: 'Девушка' }]} />
         </div>
-        <NumberField title="Возраст" value={draft.age || null} onChange={(age) => onDraft({ ...draft, age: age ?? 0 })} placeholder="18+" />
+        <NumberField title="Возраст" value={draft.age || null} onChange={(age) => onDraft({ ...draft, age: age ?? 0 })} placeholder="18+" wrong={wrong('age')} />
         <div className="cell">
           <span className="main">Сосед</span>
           <Segments label="Сосед" width={226} value={draft.mate} onChange={(mate) => mate && onDraft({ ...draft, mate })}
             options={[{ value: 'any', label: 'Любой' }, { value: 'female', label: 'Девушка' }, { value: 'male', label: 'Парень' }]} />
         </div>
       </Section>
-      <Section head="Пара слов о себе" foot="Чем занимаешься и какой ты дома. Эти слова увидят другие.">
-        <textarea aria-label="О себе" rows={5} maxLength={300} value={draft.about} onChange={(e) => onDraft({ ...draft, about: e.target.value })} />
+      <Section head="Пара слов о себе" foot="Чем занимаешься и какой ты дома. Эти слова увидят другие." wrong={wrong('about')}>
+        <textarea aria-label="О себе" aria-invalid={wrong('about')} rows={5} maxLength={300} value={draft.about} onChange={(e) => onDraft({ ...draft, about: e.target.value })} />
       </Section>
     </Screen>
   );

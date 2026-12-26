@@ -4,7 +4,6 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: true,
     port: 5173,
     // A tunnel serves the dev server under a hostname Vite has never seen, and
     // Vite blocks unknown hosts by default. Both providers get an allowance so

@@ -45,7 +45,7 @@ export function LifeScreen({ life, onlyMissing, done, onSave, onSkip, back }: Pr
       {asked.map((q) => (
         <div key={q.key}>
           <div className="head">{q.title}</div>
-          <Segments label={q.title} clearable value={draft[q.key]} options={q.options} onChange={(v) => setDraft((d) => ({ ...d, [q.key]: v }))} />
+          <Segments label={q.title} clearable uneven={q.key === 'expenses'} value={draft[q.key]} options={q.options} onChange={(v) => setDraft((d) => ({ ...d, [q.key]: v }))} />
         </div>
       ))}
     </Screen>

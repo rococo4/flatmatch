@@ -23,7 +23,7 @@ var page = template.Must(template.New("page").Funcs(template.FuncMap{
 section{width:320px}.m{background:#fff;border-radius:12px;padding:8px 12px;margin:8px 0}.m p{margin:0;white-space:pre-line}
 form{display:inline}button{margin:6px 6px 0 0}</style>
 <section><form method="post" action="/start"><input name="chat" placeholder="id в Telegram" required><button>/start</button></form></section>
-{{range .}}<section><b>Чат {{.ID}}</b>{{range .Messages}}<div class="m"><p>{{if .HasPhoto}}🖼 {{end}}{{html .Text}}</p>{{$m := .}}{{range .Buttons}}{{if .Web}}<a href="{{.Web.URL}}">{{.Text}}</a> {{else}}<form method="post" action="/press">
+{{range .}}<section><b>Чат {{.ID}}</b>{{range .Messages}}<div class="m"><p>{{if .Photos}}🖼 {{.Photos}} {{end}}{{html .Text}}</p>{{$m := .}}{{range .Buttons}}{{if .Web}}<a href="{{.Web.URL}}">{{.Text}}</a> {{else}}<form method="post" action="/press">
 <input type="hidden" name="chat" value="{{$m.ChatID}}"><input type="hidden" name="message" value="{{$m.ID}}">
 <input type="hidden" name="data" value="{{.Data}}"><button>{{.Text}}</button></form>{{end}}{{end}}</div>{{end}}</section>{{end}}`))
 

@@ -84,6 +84,8 @@ func (a API) accept(w http.ResponseWriter, r *http.Request) { a.act(w, r, a.Peop
 
 func (a API) remove(w http.ResponseWriter, r *http.Request) { a.act(w, r, a.People.Remove) }
 
+func (a API) unmatch(w http.ResponseWriter, r *http.Request) { a.act(w, r, a.People.Unmatch) }
+
 func (a API) act(w http.ResponseWriter, r *http.Request,
 	do func(ctx context.Context, me entity.User, id uuid.UUID) error,
 ) {

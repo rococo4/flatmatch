@@ -54,7 +54,7 @@ func mocks() []mock {
 			name: "Лера", photo: "lera", message: "Привет! Давай искать вместе? Могу созвониться вечером.",
 			about: about(entity.Female, 25, entity.Any, "Иллюстратор, работаю из дома. Люблю чистую кухню и тихие вечера."),
 			wish:  entity.Wish{Okrugs: []string{"ЦАО", "ВАО"}, PriceMax: n(38000)},
-			life:  entity.Life{Smoking: "outside", Cleaning: "at_once"},
+			life:  entity.Life{Smoking: "outside", Cleaning: "tidy"},
 		},
 		{
 			name: "Марк", photo: "mark",
@@ -134,6 +134,20 @@ func run(ctx context.Context, to int64) error {
 func seed(ctx context.Context, users *usersrepo.Repo, store *photostore.Dir, tgID int64, m mock) (entity.User, error) {
 	u, err := users.Seen(ctx, tgID, m.name, fmt.Sprintf("mock_%d", tgID))
 	if err != nil {
+		return u, err
+	}
+	old := []string{u.PhotoKey}
+	if u.Home != nil {
+		old = append(old, u.Home.PhotoKeys...)
+	}
+	for _, key := range old {
+		if key != "" {
+			if err := store.Delete(key); err != nil {
+				return u, err
+			}
+		}
+	}
+	if err := store.Sweep(u.ID, nil); err != nil {
 		return u, err
 	}
 	save := func(name string) (string, error) {

@@ -37,7 +37,6 @@ type meDTO struct {
 	Life    entity.Life    `json:"life"`
 	Wish    entity.Wish    `json:"wish"`
 	Filters entity.Filters `json:"filters"`
-	Search  entity.Filters `json:"search"`
 	Home    *homeDTO       `json:"home"`
 	Joined  bool           `json:"joined"`
 	Shown   bool           `json:"shown"`
@@ -67,7 +66,7 @@ type cardDTO struct {
 
 func (a API) newMe(u entity.User) meDTO {
 	return meDTO{
-		About: u.About, Name: u.Name, Photo: photostore.URL(u.PhotoKey), Life: u.Life, Wish: u.Wish, Filters: u.Filters, Search: u.Filters,
+		About: u.About, Name: u.Name, Photo: photostore.URL(u.PhotoKey), Life: u.Life, Wish: u.Wish, Filters: u.Filters,
 		Home: newHome(u.Home), Joined: u.Joined, Shown: u.Shown,
 		Share: "https://t.me/" + a.BotUsername + "?startapp=s_" + u.ID.String(),
 	}

@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 
 import { api, ApiError, type Home, type Photo, type Station } from '../api';
 import { errorText } from '../format';
+import { confirm } from '../telegram';
+import { useRequired } from '../required';
 import { Action, Cell, Field, NumberField, PhotoGrid, Screen, Section, Segments, Title } from '../ui';
 import { StationScreen } from './StationScreen';
 
@@ -45,9 +47,11 @@ export function HomeScreen({ home, stations, onSave, onDelete, back }: Props) {
     });
     uploads.current.push(upload.finally(() => setLoading((n) => n - 1)));
   };
+  const { left, wrong, ready } = useRequired([!draft.station && 'метро', !draft.rent && 'цена в месяц'].filter((x) => typeof x === 'string'));
+  const note = problem || (left.length ? `Осталось: ${left.join(', ')}` : '');
   const save = () => {
-    if (!draft.station) return setProblem('Укажи метро');
-    if (!draft.rent) return setProblem('Укажи, сколько стоит в месяц');
+    setProblem('');
+    if (!ready()) return;
     return guard(async () => {
       await Promise.all(uploads.current);
       await onSave({ ...draft, photos: photos.current });
@@ -60,7 +64,7 @@ export function HomeScreen({ home, stations, onSave, onDelete, back }: Props) {
   }
   return (
     <Screen back={back} bar={<>
-      {problem && <div className="problem" role="alert">{problem}</div>}
+      {note && <div className="problem" role="alert">{note}</div>}
       <Action onClick={save}>{home ? 'Сохранить' : 'Добавить в профиль'}</Action>
     </>}>
       <Title>Твоё жильё</Title>
@@ -71,7 +75,7 @@ export function HomeScreen({ home, stations, onSave, onDelete, back }: Props) {
         <div className="foot">{flat ? 'Снимаете квартиру вместе' : 'У соседа будет своя комната'}</div>
       </div>
       <Section head="Где это">
-        <Cell title="Метро" value={draft.station ? `${draft.station}, ${draft.okrug}` : 'выбери'} onClick={() => setPicking(true)} />
+        <Cell title="Метро" value={draft.station ? `${draft.station}, ${draft.okrug}` : 'выбери'} wrong={wrong('метро')} onClick={() => setPicking(true)} />
         <Field title="Сейчас живут" value={draft.residents} onChange={(residents) => set({ residents })} placeholder="например, я и кот" maxLength={60} />
       </Section>
       <Section head={flat ? 'Квартира' : 'Комната'}>
@@ -80,11 +84,13 @@ export function HomeScreen({ home, stations, onSave, onDelete, back }: Props) {
         <Field title="Свободна с" type="date" value={draft.free_from} onChange={(free_from) => set({ free_from })} />
       </Section>
       <Section head="Деньги, ₽ с человека">
-        <NumberField title="В месяц" money value={draft.rent || null} onChange={(rent) => set({ rent: rent ?? 0 })} placeholder="сколько" />
+        <NumberField title="В месяц" money value={draft.rent || null} onChange={(rent) => set({ rent: rent ?? 0 })} placeholder="сколько" wrong={wrong('цена в месяц')} />
         <NumberField title="Счета" money value={draft.bills} onChange={(bills) => set({ bills })} placeholder="не знаю" />
         <NumberField title="Депозит" money value={draft.deposit} onChange={(deposit) => set({ deposit })} placeholder="не указан" />
       </Section>
-      {home && onDelete && <button type="button" className="danger" style={{ minHeight: 44 }} onClick={() => void guard(onDelete)}>Убрать жильё</button>}
+      {home && onDelete && <button type="button" className="danger" style={{ minHeight: 44 }} onClick={() => void guard(async () => {
+        if (await confirm('Убрать жильё? Описание и фото удалятся.', 'Убрать')) await onDelete();
+      })}>Убрать жильё</button>}
     </Screen>
   );
 }

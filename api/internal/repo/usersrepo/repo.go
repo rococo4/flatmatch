@@ -39,11 +39,15 @@ func New(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 
 func (r *Repo) Seen(ctx context.Context, tgID int64, name, username string) (entity.User, error) {
 	u, err := scanUser(r.db.QueryRow(ctx, `
-		WITH u AS (
+		WITH old AS (SELECT name FROM users WHERE tg_id = $1), u AS (
 			INSERT INTO users (tg_id, name, username) VALUES ($1, $2, nullif($3, ''))
 			ON CONFLICT (tg_id) DO UPDATE
 			SET name = excluded.name, username = excluded.username, seen_at = now(), push_blocked = false
 			RETURNING *
+		), renamed AS (
+			INSERT INTO outbox (user_id, type) SELECT u.id, 'review' FROM u, old
+			WHERE old.name <> u.name AND u.joined_at IS NOT NULL
+			ON CONFLICT (user_id) WHERE type = 'review' AND done_at IS NULL DO UPDATE SET id = DEFAULT
 		)
 		SELECT `+userColumns+` FROM u LEFT JOIN homes h ON h.user_id = u.id`, tgID, name, username))
 	if err != nil {
@@ -114,7 +118,7 @@ func (r *Repo) SavePushBlocked(ctx context.Context, id uuid.UUID, blocked bool) 
 }
 
 func (r *Repo) SaveSource(ctx context.Context, id uuid.UUID, source string) error {
-	return r.update(ctx, id, `source = coalesce(source, $2)`, source)
+	return r.update(ctx, id, `source = CASE WHEN joined_at IS NULL THEN coalesce(source, $2) ELSE source END`, source)
 }
 
 func (r *Repo) SaveHome(ctx context.Context, id uuid.UUID, h entity.Home) error {

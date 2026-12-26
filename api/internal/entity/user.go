@@ -2,6 +2,7 @@ package entity
 
 import (
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -94,22 +95,26 @@ type FeedQuery struct {
 
 var Okrugs = []string{"ЦАО", "САО", "СВАО", "ВАО", "ЮВАО", "ЮАО", "ЮЗАО", "ЗАО", "СЗАО", "ЗелАО", "НАО", "ТАО"}
 
+func Fits(text string, limit int) bool {
+	return utf8.RuneCountInString(text) <= limit && !strings.ContainsRune(text, 0)
+}
+
 func (a About) Validate() error {
 	return invalid(map[string]bool{
 		"gender": a.Gender != Male && a.Gender != Female,
 		"age":    a.Age < AgeMin || a.Age > AgeMax,
 		"mate":   a.Mate != Any && a.Mate != Male && a.Mate != Female,
-		"about":  a.Text == "" || utf8.RuneCountInString(a.Text) > AboutMaxLen,
+		"about":  a.Text == "" || !Fits(a.Text, AboutMaxLen),
 	})
 }
 
 func (l Life) Validate() error {
 	return invalid(map[string]bool{
 		"smoking":  !answer(l.Smoking, "no", "outside", "home"),
-		"pets":     !answer(l.Pets, "have", "fine", "allergy"),
-		"cleaning": !answer(l.Cleaning, "at_once", "schedule", "as_it_goes"),
-		"guests":   !answer(l.Guests, "quiet", "sometimes", "often"),
-		"expenses": !answer(l.Expenses, "equally", "receipts", "separate"),
+		"pets":     !answer(l.Pets, "have", "fine", "against"),
+		"cleaning": !answer(l.Cleaning, "tidy", "schedule", "as_it_goes"),
+		"guests":   !answer(l.Guests, "none", "sometimes", "often"),
+		"expenses": !answer(l.Expenses, "equally", "receipts", "agreed"),
 	})
 }
 
@@ -124,7 +129,7 @@ func (f Filters) Validate() error {
 func (h Home) Validate() error {
 	return invalid(map[string]bool{
 		"kind":      h.Kind != "room" && h.Kind != "flat",
-		"residents": utf8.RuneCountInString(h.Residents) > 60,
+		"residents": !Fits(h.Residents, 60),
 		"photos":    len(h.PhotoKeys) > 10,
 		"area":      h.Area != nil && (*h.Area < 1 || *h.Area > 1000),
 		"rent":      !price(h.Rent, 1),
@@ -143,7 +148,7 @@ func (h Home) Cost() int {
 func (w Wish) wrong() map[string]bool {
 	unknown := func(o string) bool { return !slices.Contains(Okrugs, o) }
 	return map[string]bool{
-		"okrugs":    slices.ContainsFunc(w.Okrugs, unknown),
+		"okrugs":    len(w.Okrugs) > len(Okrugs) || slices.ContainsFunc(w.Okrugs, unknown),
 		"price_min": w.PriceMin != nil && !price(*w.PriceMin, 0),
 		"price_max": w.PriceMax != nil && (!price(*w.PriceMax, 1) || w.PriceMin != nil && *w.PriceMin > *w.PriceMax),
 	}

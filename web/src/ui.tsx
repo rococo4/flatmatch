@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 import type { Photo } from './api';
 import { insideTelegram, onBack } from './telegram';
@@ -21,13 +22,11 @@ export const Pencil = () => (
 export const FilterIcon = () => (
   <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M1 2 H17 M4 7 H14 M7 12 H11" {...stroke} strokeWidth="2" /></svg>
 );
-export const LinkIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-    <path d="M9 13 L13 9 M10 6.5 L12.3 4.2 a3.9 3.9 0 0 1 5.5 5.5 L15.5 12 M12 15.5 L9.7 17.8 a3.9 3.9 0 0 1 -5.5 -5.5 L6.5 10" {...stroke} strokeWidth="1.9" />
-  </svg>
+export const ShareIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 11.5 V2 M5.5 5 L9 1.5 L12.5 5 M4 8.5 H3 V16 H15 V8.5 H14" {...stroke} strokeWidth="1.8" /></svg>
 );
-export const SendIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M19 3 L2.8 9.2 L9.3 12.7 L12.8 19.2 Z M19 3 L9.3 12.7" {...stroke} strokeWidth="1.9" /></svg>
+export const ClockIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" {...stroke} strokeWidth="1.6" /><path d="M7 3.6 V7 L9.4 8.6" {...stroke} strokeWidth="1.6" /></svg>
 );
 const Cross = () => (
   <svg width="22" height="22" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2 L10 10 M10 2 L2 10" {...stroke} strokeWidth="2" /></svg>
@@ -68,9 +67,9 @@ export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode 
   return <div className="title"><h1>{children}</h1>{sub && <p>{sub}</p>}</div>;
 }
 
-export function Section({ head, foot, children }: { head?: ReactNode; foot?: ReactNode; children: ReactNode }) {
+export function Section({ head, foot, wrong, children }: { head?: ReactNode; foot?: ReactNode; wrong?: boolean; children: ReactNode }) {
   return (
-    <section>
+    <section className={wrong ? 'wrong' : undefined}>
       {head && <div className="head">{head}</div>}
       <div className="card">{children}</div>
       {foot && <div className="foot">{foot}</div>}
@@ -83,11 +82,13 @@ interface CellProps {
   sub?: ReactNode;
   before?: ReactNode;
   value?: ReactNode;
+  wrong?: boolean;
   onClick?: () => void;
 }
 
 /** Строка раздела. С onClick превращается в кнопку со стрелкой. */
-export function Cell({ title, sub, before, value, onClick }: CellProps) {
+export function Cell({ title, sub, before, value, wrong, onClick }: CellProps) {
+  const look = wrong ? 'cell wrong' : 'cell';
   const content = (
     <>
       {before}
@@ -95,7 +96,7 @@ export function Cell({ title, sub, before, value, onClick }: CellProps) {
       {(value || onClick) && <div className="value">{value}{onClick && <Chevron />}</div>}
     </>
   );
-  return onClick ? <button type="button" className="cell" onClick={onClick}>{content}</button> : <div className="cell">{content}</div>;
+  return onClick ? <button type="button" className={look} onClick={onClick}>{content}</button> : <div className={look}>{content}</div>;
 }
 
 /* Поля */
@@ -141,16 +142,18 @@ export function NumberField({ value, onChange, money, ...rest }: Omit<FieldProps
 export interface Option<T extends string> { value: T; label: string }
 
 /** Выбор одного из нескольких. clearable позволяет снять ответ повторным нажатием. */
-export function Segments<T extends string>({ label, options, value, onChange, width, clearable }: {
+export function Segments<T extends string>({ label, options, value, onChange, width, clearable, uneven }: {
   label: string;
   options: Option<T>[];
   value: T | '';
   onChange: (value: T | '') => void;
   width?: number;
   clearable?: boolean;
+  /** Ширина по тексту, а не поровну: когда одна из подписей длинная. */
+  uneven?: boolean;
 }) {
   return (
-    <div className="segments" role="group" aria-label={label} style={{ width }}>
+    <div className={uneven ? 'segments uneven' : 'segments'} role="group" aria-label={label} style={{ width }}>
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={o.value === value}
           onClick={() => onChange(clearable && o.value === value ? '' : o.value)}>{o.label}</button>
@@ -221,6 +224,31 @@ export function Compare({ me, them, rows }: { me: string; them: string; rows: { 
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** Окно снизу. Закрывается фоном, стрелкой «Назад» в Telegram и клавишей Esc. */
+export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null);
+  const latest = useRef(onClose);
+  useEffect(() => { latest.current = onClose; });
+  useEffect(() => {
+    const before = document.activeElement;
+    const off = onBack(() => latest.current());
+    const press = (e: KeyboardEvent) => { if (e.key === 'Escape') latest.current(); };
+    window.addEventListener('keydown', press);
+    panel.current?.focus();
+    return () => {
+      off();
+      window.removeEventListener('keydown', press);
+      if (before instanceof HTMLElement) before.focus();
+    };
+  }, []);
+  return createPortal(
+    <div className="sheet" onClick={onClose}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onClick={(e) => e.stopPropagation()}>{children}</div>
+    </div>,
+    document.body,
   );
 }
 

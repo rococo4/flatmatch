@@ -73,13 +73,12 @@ func (r *Repo) Accept(ctx context.Context, me, from uuid.UUID) (bool, error) {
 	return tag.RowsAffected() > 0, nil
 }
 
-func (r *Repo) Close(ctx context.Context, me, peer uuid.UUID) (bool, error) {
-	tag, err := r.db.Exec(ctx, `UPDATE responses SET closed_at = now()
-		WHERE `+between+` AND closed_at IS NULL AND (to_id = $1 OR matched_at IS NOT NULL)`, me, peer)
-	if err != nil {
-		return false, fmt.Errorf("close the pair with %s: %w", peer, err)
-	}
-	return tag.RowsAffected() > 0, nil
+func (r *Repo) Decline(ctx context.Context, me, from uuid.UUID) (bool, error) {
+	return r.close(ctx, `from_id = $2 AND to_id = $1 AND matched_at IS NULL`, me, from)
+}
+
+func (r *Repo) Unmatch(ctx context.Context, me, peer uuid.UUID) (bool, error) {
+	return r.close(ctx, between+` AND matched_at IS NOT NULL`, me, peer)
 }
 
 func (r *Repo) Withdraw(ctx context.Context, me, peer uuid.UUID) (bool, error) {
@@ -123,6 +122,14 @@ func (r *Repo) List(ctx context.Context, me uuid.UUID) ([]entity.Response, error
 		return nil, fmt.Errorf("list responses: %w", err)
 	}
 	return list, nil
+}
+
+func (r *Repo) close(ctx context.Context, which string, me, peer uuid.UUID) (bool, error) {
+	tag, err := r.db.Exec(ctx, `UPDATE responses SET closed_at = now() WHERE closed_at IS NULL AND `+which, me, peer)
+	if err != nil {
+		return false, fmt.Errorf("close the pair with %s: %w", peer, err)
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 func scan(row pgx.CollectableRow) (entity.Response, error) {

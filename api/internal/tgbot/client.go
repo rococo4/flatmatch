@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -108,24 +109,23 @@ func (c *Client) Send(ctx context.Context, m Outgoing) error {
 		return c.call(ctx, "sendMessage", fields, nil)
 	}
 	fields["caption"] = m.HTML
+	return c.upload(ctx, "sendPhoto", fields, map[string][]byte{"photo": m.Photo})
+}
 
-	var body bytes.Buffer
-	form := multipart.NewWriter(&body)
-	for name, value := range fields {
-		text, ok := value.(string)
-		if !ok {
-			encoded, err := json.Marshal(value)
-			if err != nil {
-				return fmt.Errorf("encode %s: %w", name, err)
-			}
-			text = string(encoded)
-		}
-		_ = form.WriteField(name, text)
+func (c *Client) SendAlbum(ctx context.Context, chatID int64, photos [][]byte) error {
+	fields := map[string]any{"chat_id": chatID}
+	if len(photos) == 1 {
+		return c.upload(ctx, "sendPhoto", fields, map[string][]byte{"photo": photos[0]})
 	}
-	part, _ := form.CreateFormFile("photo", "photo")
-	_, _ = part.Write(m.Photo)
-	_ = form.Close()
-	return c.do(ctx, "sendPhoto", form.FormDataContentType(), &body, nil)
+	media := make([]map[string]string, 0, len(photos))
+	files := make(map[string][]byte, len(photos))
+	for i, photo := range photos {
+		name := "photo" + strconv.Itoa(i)
+		media = append(media, map[string]string{"type": "photo", "media": "attach://" + name})
+		files[name] = photo
+	}
+	fields["media"] = media
+	return c.upload(ctx, "sendMediaGroup", fields, files)
 }
 
 func (c *Client) SetButtons(ctx context.Context, m Message, buttons []Button) error {
@@ -204,6 +204,28 @@ func (c *Client) Poll(ctx context.Context, log *slog.Logger, handle func(context
 		}
 	}
 	return nil
+}
+
+func (c *Client) upload(ctx context.Context, method string, fields map[string]any, files map[string][]byte) error {
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	for name, value := range fields {
+		text, ok := value.(string)
+		if !ok {
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				return fmt.Errorf("encode %s: %w", name, err)
+			}
+			text = string(encoded)
+		}
+		_ = form.WriteField(name, text)
+	}
+	for name, file := range files {
+		part, _ := form.CreateFormFile(name, name)
+		_, _ = part.Write(file)
+	}
+	_ = form.Close()
+	return c.do(ctx, method, form.FormDataContentType(), &body, nil)
 }
 
 func (c *Client) call(ctx context.Context, method string, params, out any) error {

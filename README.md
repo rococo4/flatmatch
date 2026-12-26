@@ -93,6 +93,10 @@ Host flatmatch
     IdentityFile ~/.ssh/flatmatch
 ```
 
+На машине есть сосед, `parareplik.ru`: он выходит в интернет через наш Caddy, маршруты
+подключает `docker-compose.override.yml`, который лежит только на сервере. Не удалять;
+`deploy.sh` проверяет, что после выкатки все сайты по-прежнему отвечают.
+
 Код живёт в приватном GitHub-репозитории `rococo4/flatmatch` (`origin`,
 с Мака по HTTPS). `/opt/flatmatch` на сервере — его клон: читает GitHub по
 deploy-ключу `/root/.ssh/flatmatch_deploy` (только чтение, зарегистрирован в

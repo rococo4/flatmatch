@@ -4,11 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"image"
+	pngs "image/png"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -31,10 +36,11 @@ import (
 const (
 	token     = "7000000000:test"
 	moderator = int64(-500)
-	png       = "\x89PNG\r\n\x1a\n0000"
 )
 
 const canRepeat = "<показать ещё раз>"
+
+var png = picture(2)
 
 type app struct {
 	t        *testing.T
@@ -42,6 +48,7 @@ type app struct {
 	http     http.Handler
 	bot      *bot.Service
 	telegram *tgfake.Server
+	photos   string
 }
 
 type obj = map[string]any
@@ -70,7 +77,7 @@ func TestStrangerHasToIntroduceThemselves(t *testing.T) {
 	about := obj{"gender": "male", "age": 26, "mate": "any", "about": " Разработчик "}
 	p.fails(http.StatusBadRequest, "PUT", "/me/about", about, "photo")
 	p.fails(http.StatusUnsupportedMediaType, "PUT", "/me/photo", "<svg/>")
-	p.fails(http.StatusRequestEntityTooLarge, "PUT", "/me/photo", png+strings.Repeat("0", 10<<20))
+	p.fails(http.StatusRequestEntityTooLarge, "PUT", "/me/photo", png+strings.Repeat("0", 3<<20))
 	p.ok("PUT", "/me/photo", png)
 	p.fails(http.StatusBadRequest, "PUT", "/me/about",
 		obj{"gender": "x", "age": 17, "mate": "", "about": "  "}, "about", "age", "gender", "mate")
@@ -181,6 +188,31 @@ func TestShowSkippedAgain(t *testing.T) {
 	same(t, "a refusal is not a skip", ilya.feed(), []string{"Аня"})
 }
 
+func TestFeedComesInParts(t *testing.T) {
+	a := newApp(t)
+	ilya := a.joined(1, "Илья", nil)
+	ids := map[string]string{}
+	for i := range 45 {
+		name := "Человек " + strconv.Itoa(i)
+		ids[name] = a.joined(int64(100+i), name, nil).id
+	}
+	seen := map[string]bool{}
+	for _, want := range []int{20, 20, 5} {
+		part := ilya.feed()
+		if len(part) != want {
+			t.Fatalf("a part of the feed = %d, want %d", len(part), want)
+		}
+		for _, name := range part {
+			if seen[name] {
+				t.Errorf("%s came twice", name)
+			}
+			seen[name] = true
+			ilya.ok("POST", "/people/"+ids[name]+"/pass", nil)
+		}
+	}
+	same(t, "everybody is seen", ilya.feed(), []string{canRepeat})
+}
+
 func TestFilters(t *testing.T) {
 	a := newApp(t)
 	ilya := a.joined(1, "Илья", nil)
@@ -284,9 +316,11 @@ func TestWishAndFiltersAreApart(t *testing.T) {
 func TestResponseBecomesAMatch(t *testing.T) {
 	a := newApp(t)
 	ilya, anya := a.joined(1, "Илья", obj{"gender": "male"}), a.joined(2, "Аня", obj{"about": "Кот <b>& я</b>"})
-	ilya.ok("PUT", "/me/life", obj{"smoking": "no", "guests": "quiet"})
+	ilya.ok("PUT", "/me/life", obj{"smoking": "no", "guests": "none"})
 	ilya.fails(http.StatusBadRequest, "PUT", "/me/life", obj{"smoking": "sometimes"}, "smoking")
 
+	ilya.fails(http.StatusBadRequest, "PUT", "/me/life", obj{"pets": "allergy"}, "pets")
+	ilya.fails(http.StatusBadRequest, "POST", "/people/"+anya.id+"/response", obj{"message": "a\x00b"}, "message")
 	ilya.fails(http.StatusBadRequest, "POST", "/people/"+anya.id+"/response",
 		obj{"message": strings.Repeat("я", 501)}, "message")
 	if got := ilya.respond(anya, " Могу <сегодня> "); got != "waiting" {
@@ -352,7 +386,7 @@ func TestAnswerRightInTheChat(t *testing.T) {
 	ilya.respond(anya, "")
 	anya.press("Познакомиться")
 	same(t, "accepted", anya.responses(), []string{"Илья:match"})
-	if msg := a.telegram.Chat(1)[0]; len(msg.Buttons) != 0 || !msg.HasPhoto {
+	if msg := a.telegram.Chat(1)[0]; len(msg.Buttons) != 0 || msg.Photos != 1 {
 		t.Errorf("the answered message = %+v", msg)
 	}
 
@@ -398,6 +432,7 @@ func TestWithdrawAResponse(t *testing.T) {
 		t.Errorf("accepting a withdrawn response = %q", got)
 	}
 	ilya.fails(http.StatusNotFound, "DELETE", "/people/"+anya.id+"/response", nil)
+	ilya.fails(http.StatusNotFound, "DELETE", "/people/"+anya.id+"/match", nil)
 
 	a.exec(`UPDATE passes SET created_at = now() - interval '8 days'`)
 	same(t, "a week later", ilya.feed(), []string{"Аня"})
@@ -408,12 +443,64 @@ func TestWithdrawAResponse(t *testing.T) {
 	}
 }
 
+func TestOneMessageForRepeatedResponses(t *testing.T) {
+	a := newApp(t)
+	ilya, anya := a.joined(1, "Илья", nil), a.joined(2, "Аня", nil)
+	again := func() {
+		t.Helper()
+		if got := ilya.respond(anya, ""); got != "waiting" {
+			t.Fatalf("state = %s", got)
+		}
+	}
+	withdraw := func() { ilya.ok("DELETE", "/people/"+anya.id+"/response", nil) }
+
+	again()
+	withdraw()
+	same(t, "withdrawn before it was sent", anya.inbox(), []string{})
+	for range 3 {
+		again()
+		a.telegram.DuringNextSend(withdraw)
+		anya.inbox()
+	}
+	again()
+	a.telegram.DuringNextSend(withdraw)
+	anya.inbox()
+	again()
+	same(t, "she sees it in the app", anya.responses(), []string{"Илья:incoming"})
+	if got := anya.inbox(); len(got) != 1 {
+		t.Errorf("messages about one person = %q", got)
+	}
+}
+
+func TestStaleButtonsInTheChat(t *testing.T) {
+	a := newApp(t)
+	anya, ilya := a.joined(1, "Аня", nil), a.joined(2, "Илья", nil)
+	ilya.respond(anya, "")
+	anya.inbox()
+	message := a.telegram.Chat(1)[0].ID
+	anya.ok("POST", "/people/"+ilya.id+"/accept", nil)
+	if got := anya.tap(1, message, "no:"+ilya.id); got != "У вас уже мэтч" {
+		t.Errorf("ack = %q", got)
+	}
+	same(t, "the match is intact", anya.responses(), []string{"Илья:match"})
+
+	mark := a.joined(3, "Марк", nil)
+	mark.respond(anya, "")
+	a.exec(`UPDATE users SET banned = true WHERE tg_id = 1`)
+	anya.tap(1, message, "yes:"+mark.id)
+	a.exec(`UPDATE users SET banned = false WHERE tg_id = 1`)
+	same(t, "a banned person's buttons are dead", mark.responses(), []string{"Аня:waiting"})
+}
+
 func TestDeleteAMatch(t *testing.T) {
 	a := newApp(t)
 	ilya, anya := a.joined(1, "Илья", nil), a.joined(2, "Аня", nil)
 	ilya.respond(anya, "")
 	anya.respond(ilya, "")
-	ilya.ok("DELETE", "/people/"+anya.id+"/response", nil)
+	ilya.fails(http.StatusNotFound, "DELETE", "/people/"+anya.id+"/response", nil)
+	same(t, "deleting a response leaves the match", ilya.responses(), []string{"Аня:match"})
+	ilya.ok("DELETE", "/people/"+anya.id+"/match", nil)
+	ilya.fails(http.StatusNotFound, "DELETE", "/people/"+anya.id+"/match", nil)
 	for _, p := range []*person{ilya, anya} {
 		same(t, p.name+"'s list", p.responses(), []string{})
 		same(t, p.name+"'s feed", p.feed(), []string{})
@@ -470,7 +557,7 @@ func TestGreetingAndBlockedBot(t *testing.T) {
 
 	say(tgbot.Chat{ID: 77, Type: "private"})
 	say(tgbot.Chat{ID: 78, Type: "group"})
-	if got := a.telegram.Chat(77); len(got) != 1 || !got[0].HasPhoto || got[0].Buttons[0].Text != "Начать" ||
+	if got := a.telegram.Chat(77); len(got) != 1 || got[0].Photos != 1 || got[0].Buttons[0].Text != "Начать" ||
 		got[0].Buttons[0].Web.URL != "https://app.test" {
 		t.Errorf("greeting = %+v", got)
 	}
@@ -521,11 +608,11 @@ func TestDeliveryRetriesOnlyWhatCanSucceed(t *testing.T) {
 
 func TestModeration(t *testing.T) {
 	a := newApp(t)
-	anya, bad := a.joined(1, "Аня", nil), a.joined(2, "Спам", obj{"about": "Казино"})
-	bad.ok("PUT", "/me/home", room(nil))
+	anya, bad := a.joined(1, "Аня", nil), a.joined(2, "Спам", obj{"about": "Казино", "gender": "male", "mate": "female"})
+	bad.ok("PUT", "/me/home", room(obj{"residents": "<b>я</b>"}))
 	same(t, "one card for several edits", bad.inboxOf(moderator), []string{
-		"<b>Аня, 26</b>\nЛюблю порядок",
-		"<b>Спам, 26</b>\nКазино\n\nКомната, метро Бауманская\n35\u00a0000\u00a0₽ со счетами",
+		"<b>Аня, 26</b>, девушка\nЛюблю порядок",
+		"<b>Спам, 26</b>, парень, сосед только девушка\nКазино\n\nКомната, метро Бауманская\n35\u00a0000\u00a0₽ со счетами\nЖивут: &lt;b&gt;я&lt;/b&gt;",
 	})
 	bad.respond(anya, "")
 
@@ -546,6 +633,150 @@ func TestModeration(t *testing.T) {
 	same(t, "a mistake can be undone", anya.responses(), []string{"Спам:incoming"})
 }
 
+func TestReviewsWaitButAreNotLost(t *testing.T) {
+	a := newApp(t)
+	anya, ilya := a.joined(1, "Аня", nil), a.joined(2, "Илья", nil)
+	ilya.respond(anya, "")
+	a.telegram.Refuse(moderator, 429, "Too Many Requests")
+	if got := anya.inbox(); len(got) != 1 {
+		t.Errorf("people do not wait for the moderator: %q", got)
+	}
+	a.telegram.Refuse(moderator, 400, "Bad Request: chat not found")
+	anya.inbox()
+	a.exec(`UPDATE outbox SET created_at = now() - interval '3 days'`)
+	a.telegram.Refuse(moderator, 0, "")
+	if got := anya.inboxOf(moderator); len(got) != 2 {
+		t.Errorf("reviews after the pause = %q", got)
+	}
+
+	ilya.name = "Поддержка"
+	ilya.ok("GET", "/me", nil)
+	ilya.ok("GET", "/me", nil)
+	if got := anya.inboxOf(moderator); len(got) != 3 || !strings.Contains(got[2], "Поддержка") {
+		t.Errorf("a new name is reviewed once = %q", got)
+	}
+}
+
+func TestChangesDuringTheReviewAreReviewed(t *testing.T) {
+	a := newApp(t)
+	anya := a.joined(1, "Аня", nil)
+	about := func(text string) {
+		anya.ok("PUT", "/me/about", obj{"gender": "female", "age": 26, "mate": "any", "about": text})
+	}
+	a.telegram.DuringNextSend(func() { about("Казино") })
+	anya.inboxOf(moderator)
+	if got := anya.inboxOf(moderator); len(got) != 2 || !strings.Contains(got[1], "Казино") {
+		t.Errorf("cards = %q", got)
+	}
+
+	var wait sync.WaitGroup
+	for i := range 10 {
+		wait.Go(func() { about("Правка " + strconv.Itoa(i)) })
+	}
+	wait.Wait()
+	if got := anya.inboxOf(moderator); len(got) != 3 {
+		t.Errorf("simultaneous edits make one card: %q", got)
+	}
+
+	anya.ok("PUT", "/me/home", room(obj{"photos": []any{
+		anya.ok("POST", "/me/home/photos", png), anya.ok("POST", "/me/home/photos", png)}}))
+	a.telegram.DuringNextSend(func() {
+		a.telegram.DuringNextSend(func() { a.telegram.Refuse(moderator, 429, "Too Many Requests") })
+	})
+	anya.inboxOf(moderator)
+	a.telegram.Refuse(moderator, 0, "")
+	albums := 0
+	a.bot.Deliver(t.Context())
+	for _, m := range a.telegram.Chat(moderator) {
+		if m.Photos == 2 {
+			albums++
+		}
+	}
+	if albums != 1 || len(a.telegram.Chat(moderator)) != 5 {
+		t.Errorf("%d albums, %d messages", albums, len(a.telegram.Chat(moderator)))
+	}
+}
+
+func TestSavingAHomeKeepsPhotosInUse(t *testing.T) {
+	a := newApp(t)
+	anya := a.joined(1, "Аня", nil)
+	upload := func() obj { return anya.ok("POST", "/me/home/photos", png) }
+	opens := func(url any) bool {
+		w := httptest.NewRecorder()
+		a.http.ServeHTTP(w, httptest.NewRequest("GET", url.(string), nil))
+		return w.Code == http.StatusOK
+	}
+	kept, abandoned := upload(), upload()
+	face := anya.ok("GET", "/me", nil)["photo"]
+	age := func() {
+		old := time.Now().Add(-3 * time.Hour)
+		_ = filepath.WalkDir(a.photos, func(name string, _ fs.DirEntry, _ error) error { return os.Chtimes(name, old, old) })
+	}
+
+	age()
+	anya.ok("PUT", "/me/home", room(obj{"photos": []any{kept}}))
+	if !opens(face) || !opens(kept["url"]) || opens(abandoned["url"]) {
+		t.Errorf("face %v, kept %v, abandoned %v", opens(face), opens(kept["url"]), opens(abandoned["url"]))
+	}
+	home := anya.ok("PUT", "/me/home", room(obj{"photos": []any{kept, abandoned}}))["home"].(obj)
+	if got := home["photos"].([]any); len(got) != 1 {
+		t.Errorf("a photo without a file is dropped: %v", got)
+	}
+
+	for range photostore.MaxFiles - 2 {
+		upload()
+	}
+	anya.fails(http.StatusConflict, "POST", "/me/home/photos", png)
+	age()
+	upload()
+	if !opens(face) || !opens(kept["url"]) {
+		t.Error("making room deleted a photo in use")
+	}
+}
+
+func TestModeratorSeesTheHome(t *testing.T) {
+	a := newApp(t)
+	anya := a.joined(1, "Аня", nil)
+	shots := []any{}
+	for range 10 {
+		shots = append(shots, anya.ok("POST", "/me/home/photos", png))
+	}
+	photosIn := func(chat int64) []int {
+		a.bot.Deliver(t.Context())
+		out := []int{}
+		for _, m := range a.telegram.Chat(chat) {
+			out = append(out, m.Photos)
+		}
+		return out
+	}
+
+	anya.ok("PUT", "/me/home", room(obj{"photos": shots}))
+	if got := photosIn(moderator); !slices.Equal(got, []int{10, 1}) {
+		t.Errorf("an album and the card = %v", got)
+	}
+	anya.ok("PUT", "/me/home", room(obj{"photos": shots[:1]}))
+	if got := photosIn(moderator); !slices.Equal(got, []int{10, 1, 1, 1}) {
+		t.Errorf("a single photo and the card = %v", got)
+	}
+
+	junk := picture(3)
+	a.telegram.RefusePhoto([]byte(junk))
+	bad := a.joined(2, "Спам", nil)
+	bad.ok("PUT", "/me/home", room(obj{"photos": []any{bad.ok("POST", "/me/home/photos", junk)}}))
+	bad.ok("PUT", "/me/photo", junk)
+	bad.respond(anya, "")
+	if got := photosIn(moderator); !slices.Equal(got, []int{10, 1, 1, 1, 0}) {
+		t.Errorf("the card comes even with a broken photo = %v", got)
+	}
+	card := a.telegram.Chat(moderator)[4]
+	if !strings.Contains(card.Text, "Спам, 26") || !strings.HasSuffix(card.Text, "Фото жилья прислать не вышло") || card.Buttons[0].Text != "Забанить" {
+		t.Errorf("card = %+v", card)
+	}
+	if got := photosIn(1); !slices.Equal(got, []int{0}) {
+		t.Errorf("a response with a broken photo = %v", got)
+	}
+}
+
 func TestSourceKeepsTheFirst(t *testing.T) {
 	a := newApp(t)
 	p := a.stranger(1, "Аня")
@@ -556,6 +787,12 @@ func TestSourceKeepsTheFirst(t *testing.T) {
 	a.scan(&got, `SELECT source FROM users WHERE tg_id = 1`)
 	if got != "hse_1" {
 		t.Errorf("source = %q", got)
+	}
+
+	a.joined(2, "Илья", nil).ok("PUT", "/me/source", obj{"source": "share"})
+	a.scan(&got, `SELECT coalesce(source, 'сам') FROM users WHERE tg_id = 2`)
+	if got != "сам" {
+		t.Errorf("a link opened after joining became the source: %q", got)
 	}
 }
 
@@ -582,7 +819,8 @@ func newApp(t *testing.T) *app {
 	telegram := tgfake.New()
 	server := httptest.NewServer(telegram)
 	t.Cleanup(server.Close)
-	photos, err := photostore.NewDir(t.TempDir())
+	dir := t.TempDir()
+	photos, err := photostore.NewDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -590,7 +828,7 @@ func newApp(t *testing.T) *app {
 		BotToken: token, BotUsername: "test_bot", AppURL: "https://app.test", TelegramAPI: server.URL,
 		InitDataTTL: time.Hour, ModerationChatID: moderator,
 	}, db, photos, slog.New(slog.DiscardHandler))
-	return &app{t: t, db: db, http: handler, bot: botSvc, telegram: telegram}
+	return &app{t: t, db: db, http: handler, bot: botSvc, telegram: telegram, photos: dir}
 }
 
 func (a *app) stranger(tgID int64, name string) *person {
@@ -750,6 +988,12 @@ func (a *app) scan(dest any, sql string, args ...any) {
 
 func (p *person) away(days int) {
 	p.exec(`UPDATE users SET seen_at = now() - make_interval(days => $2) WHERE tg_id = $1`, p.tgID, days)
+}
+
+func picture(side int) string {
+	var out bytes.Buffer
+	_ = pngs.Encode(&out, image.NewGray(image.Rect(0, 0, side, side)))
+	return out.String()
 }
 
 func same(t *testing.T, what string, got, want []string) {

@@ -1,5 +1,5 @@
 import type { Card } from '../api';
-import { Action, Screen, Section } from '../ui';
+import { Action, ClockIcon, Screen, Section } from '../ui';
 import { PersonCard } from './PersonCard';
 
 interface Props {
@@ -24,7 +24,8 @@ export function PersonScreen({ card, onHome, onRespond, onAccept, onDecline, onW
   const head = { none: '', incoming: `${person.name} хочет познакомиться`, waiting: 'Твой отклик', match: '' }[state];
   return (
     <Screen back={back} bar={bar}>
-      {head && (message
+      {state === 'waiting' && <div className="wait wide"><ClockIcon />Ждём, что ответит {person.name}</div>}
+      {head && (message || state !== 'waiting') && (message
         ? <Section head={head}><div style={{ padding: '12px 16px', overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{message}</div></Section>
         : <div className="head" style={{ paddingBottom: 0 }}>{head}</div>)}
       <PersonCard person={person} onHome={onHome} />

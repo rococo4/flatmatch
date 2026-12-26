@@ -55,6 +55,9 @@ services:
       PUSH_TICK: ${PUSH_TICK:-5s}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       PHOTO_DIR: /data/photos
+    # Uploads are read into memory; without a ceiling a flood of them would starve
+    # Postgres and everything else on the machine.
+    mem_limit: 512m
     expose:
       - "8080"
     volumes:

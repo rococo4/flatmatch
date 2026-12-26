@@ -24,6 +24,7 @@ const (
 
 type Telegram interface {
 	Send(ctx context.Context, m tgbot.Outgoing) error
+	SendAlbum(ctx context.Context, chatID int64, photos [][]byte) error
 	SetButtons(ctx context.Context, m tgbot.Message, buttons []tgbot.Button) error
 	AnswerCallback(ctx context.Context, id, text string) error
 }
@@ -44,6 +45,7 @@ type People interface {
 type Outbox interface {
 	Pending(ctx context.Context, limit int) ([]entity.Event, error)
 	Done(ctx context.Context, id int64) error
+	Drop(ctx context.Context, id int64) error
 }
 
 type Photos interface {
@@ -58,6 +60,7 @@ type Service struct {
 	photos        Photos
 	appURL        string
 	moderatorChat int64
+	albumSent     int64
 	log           *slog.Logger
 }
 
@@ -113,7 +116,7 @@ func (s *Service) answer(ctx context.Context, c tgbot.Callback) error {
 		reply, next, err = s.moderate(ctx, id, action == actBan)
 	} else {
 		var me entity.User
-		if me, err = s.users.ByTelegramID(ctx, c.From.ID); err == nil {
+		if me, err = s.users.ByTelegramID(ctx, c.From.ID); err == nil && !me.Banned {
 			reply, err = s.act(ctx, me, action, id)
 		}
 	}
@@ -132,7 +135,12 @@ func (s *Service) act(ctx context.Context, me entity.User, action string, id uui
 	case actAccept:
 		err = s.people.Accept(ctx, me, id)
 	case actDecline:
-		reply, err = "Скрыл на неделю", s.people.Remove(ctx, me, id)
+		if reply, err = "Скрыл на неделю", s.people.Remove(ctx, me, id); !errors.Is(err, entity.ErrNotFound) {
+			break
+		}
+		if card, cardErr := s.people.Card(ctx, me, id); cardErr == nil && card.State == entity.StateMatch {
+			return "У вас уже мэтч", nil
+		}
 	}
 	if errors.Is(err, entity.ErrNotFound) {
 		return "Отклика уже нет", nil

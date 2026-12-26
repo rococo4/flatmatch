@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -27,8 +26,9 @@ type Pairs interface {
 	ClearPasses(ctx context.Context, userID uuid.UUID) error
 	Respond(ctx context.Context, from, to uuid.UUID, message string) (state entity.State, changed bool, err error)
 	Accept(ctx context.Context, me, from uuid.UUID) (bool, error)
-	Close(ctx context.Context, me, peer uuid.UUID) (bool, error)
-	Withdraw(ctx context.Context, me, peer uuid.UUID) (bool, error)
+	Withdraw(ctx context.Context, me, to uuid.UUID) (bool, error)
+	Decline(ctx context.Context, me, from uuid.UUID) (bool, error)
+	Unmatch(ctx context.Context, me, peer uuid.UUID) (bool, error)
 	Between(ctx context.Context, a, b uuid.UUID) (entity.Response, error)
 	List(ctx context.Context, me uuid.UUID) ([]entity.Response, error)
 }
@@ -107,7 +107,7 @@ func (s *Service) Respond(ctx context.Context, me entity.User, id uuid.UUID, mes
 		return entity.StateNone, entity.ErrNotJoined
 	}
 	message = strings.TrimSpace(message)
-	if utf8.RuneCountInString(message) > entity.MessageMaxLen {
+	if !entity.Fits(message, entity.MessageMaxLen) {
 		return entity.StateNone, &entity.InvalidError{Fields: []string{"message"}}
 	}
 	if _, err := s.Card(ctx, me, id); err != nil {
@@ -146,12 +146,20 @@ func (s *Service) Accept(ctx context.Context, me entity.User, id uuid.UUID) erro
 }
 
 func (s *Service) Remove(ctx context.Context, me entity.User, id uuid.UUID) error {
-	for _, remove := range []func(context.Context, uuid.UUID, uuid.UUID) (bool, error){s.pairs.Withdraw, s.pairs.Close} {
+	for _, remove := range []func(context.Context, uuid.UUID, uuid.UUID) (bool, error){s.pairs.Withdraw, s.pairs.Decline} {
 		if done, err := remove(ctx, me.ID, id); err != nil || done {
 			return err
 		}
 	}
 	return entity.ErrNotFound
+}
+
+func (s *Service) Unmatch(ctx context.Context, me entity.User, id uuid.UUID) error {
+	done, err := s.pairs.Unmatch(ctx, me.ID, id)
+	if err == nil && !done {
+		return entity.ErrNotFound
+	}
+	return err
 }
 
 func (s *Service) Responses(ctx context.Context, me entity.User) ([]Card, error) {

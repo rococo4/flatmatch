@@ -1,20 +1,24 @@
 package photostore
 
 import (
+	"bytes"
 	"errors"
+	"image"
+	pngs "image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"flatmatch/api/internal/entity"
 )
 
-var png = []byte("\x89PNG\r\n\x1a\n0000")
+var png = picture(2, 2)
 
 func TestSaveReadDelete(t *testing.T) {
 	d, err := NewDir(t.TempDir())
@@ -80,4 +84,55 @@ func TestHandlerHidesDirectoriesAndNeighbours(t *testing.T) {
 			t.Errorf("GET %s = %d, want %d", path, w.Code, want)
 		}
 	}
+}
+
+func TestSaveRefusesWhatCannotBeShown(t *testing.T) {
+	d, _ := NewDir(t.TempDir())
+	for name, content := range map[string][]byte{
+		"empty": nil, "text": []byte("hello"), "a header only": []byte("\x89PNG\r\n\x1a\n0000"),
+		"a strip": picture(1, 11), "a giant": picture(4097, 4000),
+	} {
+		if _, err := d.Save(uuid.New(), content); !errors.Is(err, entity.ErrBadImage) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestSaveStopsAndSweepFreesTheRoom(t *testing.T) {
+	d, _ := NewDir(t.TempDir())
+	owner := uuid.New()
+	var keys []string
+	for range MaxFiles {
+		key, err := d.Save(owner, png)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, key)
+	}
+	if _, err := d.Save(owner, png); !errors.Is(err, entity.ErrTooManyPhotos) {
+		t.Errorf("one more = %v", err)
+	}
+
+	old := time.Now().Add(-2 * draftAge)
+	for _, key := range keys[:10] {
+		if err := os.Chtimes(d.path(key), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.Sweep(owner, keys[:1]); err != nil {
+		t.Fatal(err)
+	}
+	left, _ := os.ReadDir(d.path(owner.String()))
+	if len(left) != MaxFiles-9 {
+		t.Errorf("%d files are left, want %d: only old and unused ones go", len(left), MaxFiles-9)
+	}
+	if err := d.Sweep(uuid.New(), nil); err != nil {
+		t.Errorf("nothing to sweep: %v", err)
+	}
+}
+
+func picture(width, height int) []byte {
+	var out bytes.Buffer
+	_ = pngs.Encode(&out, image.NewGray(image.Rect(0, 0, width, height)))
+	return out.Bytes()
 }

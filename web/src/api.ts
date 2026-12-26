@@ -96,7 +96,9 @@ export const api = {
   pass: (id: string) => call<void>('POST', `/people/${id}/pass`),
   respond: (id: string, message: string) => call<{ state: State }>('POST', `/people/${id}/response`, { message }),
   accept: (id: string) => call<void>('POST', `/people/${id}/accept`),
+  /** Забрать свой отклик или отказать на чужой. Мэтч так не удалить: на него 404. */
   remove: (id: string) => call<void>('DELETE', `/people/${id}/response`),
+  unmatch: (id: string) => call<void>('DELETE', `/people/${id}/match`),
 };
 
 const MAX_SIDE = 1280;

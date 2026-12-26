@@ -18,7 +18,7 @@ import (
 
 const (
 	maxJSON  = 64 << 10
-	maxPhoto = 10 << 20
+	maxPhoto = 3 << 20
 )
 
 type meKey struct{}
@@ -80,6 +80,8 @@ func (a API) error(w http.ResponseWriter, r *http.Request, err error) {
 		a.fail(w, http.StatusBadRequest, "bad_request", nil)
 	case errors.Is(err, entity.ErrBadImage):
 		a.fail(w, http.StatusUnsupportedMediaType, "bad_image", nil)
+	case errors.Is(err, entity.ErrTooManyPhotos):
+		a.fail(w, http.StatusConflict, "too_many_photos", nil)
 	case errors.Is(err, entity.ErrNotJoined):
 		a.fail(w, http.StatusConflict, "not_joined", nil)
 	case errors.Is(err, entity.ErrNotFound):

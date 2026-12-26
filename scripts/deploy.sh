@@ -37,6 +37,19 @@ remote_sha="$(git rev-parse "origin/$BRANCH")"
 ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" true 2>/dev/null \
   || die "нет доступа по ssh к $HOST. Проверь ~/.ssh/config и ключ"
 
+# На этой же машине живут чужие сайты: они выходят в интернет через наш Caddy.
+# Какие отвечали до выкатки, те должны отвечать и после.
+sites() {
+  ssh "$HOST" "cd $REMOTE_DIR && docker compose exec -T caddy caddy adapt --config /etc/caddy/Caddyfile 2>/dev/null" </dev/null \
+    | grep -oE '"host":\[[^]]*\]' | grep -oE '[a-z0-9.-]+\.[a-z]{2,}' | sort -u \
+    | while read -r site; do
+        code="$(curl -s -o /dev/null -m 15 -w '%{http_code}' "https://$site/" || true)"
+        case "$code" in 000 | 50?) ;; *) echo "$site" ;; esac
+      done
+}
+before="$(sites)"
+say "сейчас отвечают: $(echo $before)"
+
 say "выкатываю $(git log -1 --format='%h %s') на $HOST"
 ssh "$HOST" "set -e
   cd $REMOTE_DIR
@@ -46,4 +59,12 @@ ssh "$HOST" "set -e
   docker compose up -d --build
   docker image prune -f
   docker compose ps"
-ok "выкачено"
+
+lost="$before"
+for _ in 1 2 3 4 5 6; do
+  sleep 5
+  lost="$(comm -23 <(echo "$before") <(sites))"
+  [ -z "$lost" ] && break
+done
+[ -z "$lost" ] || die "после выкатки перестали отвечать: $(echo $lost). Маршруты соседей подключает $REMOTE_DIR/docker-compose.override.yml на сервере, его нет в git — проверь, на месте ли он"
+ok "выкачено, все сайты отвечают"

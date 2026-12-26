@@ -39,6 +39,7 @@ type People interface {
 	Respond(ctx context.Context, me entity.User, id uuid.UUID, message string) (entity.State, error)
 	Accept(ctx context.Context, me entity.User, id uuid.UUID) error
 	Remove(ctx context.Context, me entity.User, id uuid.UUID) error
+	Unmatch(ctx context.Context, me entity.User, id uuid.UUID) error
 	Responses(ctx context.Context, me entity.User) ([]people.Card, error)
 }
 
@@ -97,6 +98,7 @@ func (a API) Handler() http.Handler {
 		r.Post("/people/{id}/response", a.respond)
 		r.Post("/people/{id}/accept", a.accept)
 		r.Delete("/people/{id}/response", a.remove)
+		r.Delete("/people/{id}/match", a.unmatch)
 	})
 	return r
 }

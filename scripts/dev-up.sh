@@ -3,11 +3,13 @@
 # Поднимает локальный стенд FlatMatch целиком:
 # Postgres → фронт → HTTPS-туннель → api, с новым APP_URL в .env.
 #
+# Нужен настоящий бот. Без Telegram, на выдуманных людях — scripts/dev-local.sh
 # Останавливать — scripts/dev-down.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_DIR="$ROOT/.dev"
+PROD_BOT=flatmatch_finder_bot
 mkdir -p "$RUN_DIR"
 
 cd "$ROOT"
@@ -21,8 +23,19 @@ die()  { printf '\033[1;31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 
 [ -f "$ROOT/.env" ] || die ".env не найден. Создай: cp .env.example .env и впиши BOT_TOKEN"
 
-grep -q '^BOT_TOKEN=.\+' "$ROOT/.env" \
-  || die "BOT_TOKEN в .env пустой. Возьми токен у @BotFather (/newbot)"
+# Токен тестового бота живёт в .env.local и перекрывает .env: там может лежать
+# боевой, а двум процессам с одним токеном Telegram не даёт работать вместе.
+set -a
+. "$ROOT/.env"
+[ -f "$ROOT/.env.local" ] && . "$ROOT/.env.local"
+set +a
+unset APP_URL # адрес туннеля api прочитает из .env
+
+[ -n "${BOT_TOKEN:-}" ] || die "BOT_TOKEN пустой. Возьми токен у @BotFather (/newbot) и впиши в .env.local"
+bot="$(printf 'url = "https://api.telegram.org/bot%s/getMe"' "$BOT_TOKEN" | curl -s -m 20 -K - \
+  | sed -n 's/.*"username":"\([^"]*\)".*/\1/p')"
+[ -n "$bot" ] || die "Telegram не узнал токен. Проверь его и связь с api.telegram.org"
+[ "$bot" != "$PROD_BOT" ] || die "это боевой бот @$bot: стенд с ним остановит прод. Заведи тестового у @BotFather и впиши BOT_TOKEN в .env.local"
 
 for cmd in docker go npm cloudflared; do
   command -v "$cmd" >/dev/null || die "$cmd не установлен"
@@ -116,38 +129,19 @@ done
 grep -q '"msg":"bot polling started"' "$RUN_DIR/api.log" 2>/dev/null \
   || die "api не начал опрашивать бота, смотри .dev/api.log"
 
-# --- parser ----------------------------------------------------------------
-# Локально — из venv, а не из compose: база на localhost, фото и справочник
-# зон берутся прямо из репо. Без venv или ключа LLM молча пропускаем — стенд
-# без парсера полноценен, просто лента не пополняется сама.
-if [ -x "$ROOT/parser/.venv/bin/python" ] && grep -q '^ANTHROPIC_API_KEY=.\+' "$ROOT/.env"; then
-  say "запускаю parser"
-  # venv-python в ps выглядит как системный Python, по имени его не найти —
-  # ищем по открытому логу: его держат только процессы парсера этого стенда.
-  old="$(lsof -t "$RUN_DIR/parser.log" 2>/dev/null)"; [ -n "$old" ] && kill $old 2>/dev/null
-  (cd "$ROOT/parser" && set -a && . "$ROOT/.env" && set +a \
-    && DATABASE_URL="postgres://${POSTGRES_USER:-flatmatch}:${POSTGRES_PASSWORD:-flatmatch}@localhost:5432/${POSTGRES_DB:-flatmatch}?sslmode=disable" \
-       PHOTO_DIR="$ROOT/api/.data/photos" ZONES_PATH="$ROOT/api/internal/service/zones/moscow.json" \
-       nohup .venv/bin/python main.py >"$RUN_DIR/parser.log" 2>&1 & echo $! >"$RUN_DIR/parser.pid")
-  ok "parser запущен (лог .dev/parser.log)"
-else
-  say "parser пропущен: нет parser/.venv или ANTHROPIC_API_KEY в .env"
-fi
-
-bot="$(grep -o '"username":"[^"]*"' "$RUN_DIR/api.log" | head -1 | cut -d'"' -f4)"
-ok "api слушает :8080, бот $bot"
+ok "api слушает :8080, бот @$bot"
 
 # --- итог ------------------------------------------------------------------
 cat <<EOF
 
   Mini App:  $tunnel_url
-  Бот:       $bot  →  напиши ему /start
+  Бот:       https://t.me/$bot  →  напиши ему /start
 
   Адрес новый — ссылки шеринга (t.me/…?startapp=) заработают после
   @BotFather → /mybots → Bot Settings → Configure Mini App → этот URL.
   Кнопка /start и кнопки пушей работают и без этого.
 
-  Логи:      .dev/{api,web,tunnel,parser}.log
+  Логи:      .dev/{api,web,tunnel}.log
   Остановить: scripts/dev-down.sh
 
 EOF

@@ -1,6 +1,6 @@
 ---
 name: running-locally
-description: Use when the FlatMatch Mini App has to run on this machine — opening it from Telegram, checking /start, reproducing something a user saw, walking through the onboarding again on an account that has already submitted it, or after the cloudflared address changed and login started failing with 401.
+description: Use when the FlatMatch Mini App has to run on this machine — opening it from Telegram, checking /start, reproducing something a user saw, walking through the questionnaire again, or after the cloudflared address changed and login started failing with 401.
 ---
 
 # Запуск FlatMatch локально
@@ -68,102 +68,27 @@ brew install cloudflared
 | api молчит на `/start` | смотреть `.dev/api.log`: нужна строка `bot polling started` |
 | `409 Conflict` в логе api | тем же токеном опрашивает второй процесс, живой где-то ещё |
 | стенд лёг разом, в `api.log` — `shutdown signal received` | скрипт запускали из недолговечной оболочки (вызов агента, закрытое окно) → см. «Быстрый путь» |
-| в приложении «анкета на проверке» вместо онбординга | аккаунт уже `pending` → сбросить в draft, ниже |
+| api: `relation "users" already exists` | база со старой схемой → создать новую, README |
 
 **Первым делом смотри `.dev/api.log`.** Каждый запрос там одной строкой с
 `request_id`, а причина 401 пишется в лог и намеренно не отдаётся клиенту —
 в приложении будет просто «Не получилось войти».
 
-## Пройти онбординг заново
+## Пройти анкету заново
 
-Анкета проходится один раз: после отправки аккаунт уезжает в `pending`, шаг 11,
-и приложение показывает «анкета на проверке». Второй прогон — только сбросом
-статуса, регистрации в продукте нет и завести «ещё один аккаунт» нельзя: вход
-по `tg_id`.
+Проще всего удалить свою строку, она создастся сама при следующем открытии
+(вместе с ней уйдут жильё, отклики и очередь бота):
 
 ```sh
-# кто вообще есть в базе
-docker compose exec postgres psql -U flatmatch -d flatmatch \
-  -c "SELECT tg_id, name, tg_username, status, onboarding_step FROM users"
-
-# вернуть на первый экран, ответы и фото остаются в строке
-docker compose exec postgres psql -U flatmatch -d flatmatch \
-  -c "UPDATE users SET status='draft', onboarding_step=0 WHERE tg_id=<tg_id>"
-```
-
-Ответы при этом сохраняются, и экраны откроются уже заполненными — это нужный
-режим, чтобы проверить возврат к брошенному шагу. Для честного «первого
-запуска» строку проще удалить, она пересоздастся сама на ближайшем открытии
-приложения:
-
-```sh
-docker compose exec postgres psql -U flatmatch -d flatmatch \
+docker compose exec -T postgres psql -U flatmatch -d flatmatch \
   -c "DELETE FROM users WHERE tg_id=<tg_id>"
 ```
 
-В базе обычно два аккаунта: настоящий телеграмный и `777000001` — мок из
-`cmd/devinitdata`. Сбрасывать надо тот, которым открываешь приложение.
-Из неинтерактивной оболочки — `docker compose exec -T`, иначе не будет tty.
+## Без Telegram
 
-## Разработка без Telegram
-
-Фронт умеет притворяться клиентом Telegram (`web/src/telegram/mockEnv.ts`), но
-api всё равно проверяет подпись. Нужна подписанная initData:
-
-```sh
-cd api && go run ./cmd/devinitdata
-```
-
-Вывод — в `web/.env.local` как `VITE_MOCK_INIT_DATA`. Тем же способом можно
-дёргать api из консоли:
-
-```sh
-curl -H "Authorization: tma $(go run ./cmd/devinitdata)" localhost:8080/api/v1/me
-```
-
-## Тесты, которым нужна база
-
-По умолчанию пропускаются. Чтобы прогнать:
-
-```sh
-docker compose up -d postgres
-cd api
-TEST_DATABASE_URL='postgres://flatmatch:flatmatch@localhost:5432/flatmatch?sslmode=disable' \
-  go test ./internal/repo/... ./internal/postgres/...
-```
-
-## Парсер каналов
-
-Стенду он не нужен — приложение работает и без него, — но лента квартир
-растёт только с ним. На хосте (Postgres из compose уже поднят):
-
-```sh
-cd parser
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt  # один раз
-set -a && . ../.env && set +a                                       # ANTHROPIC_API_KEY
-DATABASE_URL='postgres://flatmatch:flatmatch@localhost:5432/flatmatch?sslmode=disable' \
-  .venv/bin/python main.py
-```
-
-Либо вместе со стеком: `docker compose up -d parser`, логи —
-`docker compose logs -f parser`. Без `ANTHROPIC_API_KEY` парсер поднимется,
-но посты будут копиться неразобранными.
-
-Форс-тика отдельной командой нет: первый тик идёт сразу на старте. Разовый
-прогон — запустить, дождаться в логе `parser: ленты: …` и строк по постам,
-остановить (Ctrl+C, в докере `docker compose stop parser`).
-
-Что вышло — одним SELECT:
-
-```sh
-docker compose exec postgres psql -U flatmatch -d flatmatch \
-  -c "SELECT status, skip_reason, count(*) FROM channel_posts GROUP BY 1,2 ORDER BY 3 DESC"
-```
-
-`point_created` — посты, ставшие квартирами; остальное — скипы с причиной
-(`no_text` и `other` в норме составляют большую часть ленты), сырой ответ
-модели лежит в `channel_posts.llm`. Досыпать квартиру руками — `add.py`,
-см. `parser/README.md`.
+`scripts/dev-local.sh` — весь продукт на выдуманных людях и отдельной базе, вместо
+Telegram заглушка с чатами на http://localhost:8099. Для проверки изменений хватает
+его. Подробности — README.
 
 ## Прод
 

@@ -13,8 +13,8 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-type gooseLogger struct{ log *slog.Logger }
-
+// Migrate доводит схему до последней версии. Глобального состояния goose не
+// касается, поэтому тесты могут поднимать базы параллельно.
 func Migrate(ctx context.Context, databaseURL string, fsys fs.FS, log *slog.Logger) error {
 	db, err := sql.Open("pgx", databaseURL)
 	if err != nil {
@@ -22,29 +22,15 @@ func Migrate(ctx context.Context, databaseURL string, fsys fs.FS, log *slog.Logg
 	}
 	defer db.Close()
 
-	goose.SetBaseFS(fsys)
-	goose.SetLogger(gooseLogger{log})
-	if err := goose.SetDialect("postgres"); err != nil {
-		return fmt.Errorf("set goose dialect: %w", err)
-	}
-
-	before, err := goose.GetDBVersionContext(ctx, db)
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, fsys)
 	if err != nil {
-		return fmt.Errorf("read schema version: %w", err)
+		return fmt.Errorf("read migrations: %w", err)
 	}
-	if err := goose.UpContext(ctx, db, "."); err != nil {
+	applied, err := provider.Up(ctx)
+	if err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
-	after, err := goose.GetDBVersionContext(ctx, db)
-	if err != nil {
-		return fmt.Errorf("read schema version: %w", err)
-	}
-
-	if before == after {
-		log.Info("schema is up to date", "version", after)
-	} else {
-		log.Info("schema migrated", "from", before, "to", after)
-	}
+	log.Info("schema is up to date", "applied", len(applied))
 	return nil
 }
 
@@ -71,19 +57,4 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
 	return pool, nil
-}
-
-func (l gooseLogger) Printf(format string, v ...any) {
-	l.log.Debug("goose: " + trimNewline(fmt.Sprintf(format, v...)))
-}
-
-func (l gooseLogger) Fatalf(format string, v ...any) {
-	l.log.Error("goose: " + trimNewline(fmt.Sprintf(format, v...)))
-}
-
-func trimNewline(s string) string {
-	for len(s) > 0 && (s[len(s)-1] == '\n' || s[len(s)-1] == '\r') {
-		s = s[:len(s)-1]
-	}
-	return s
 }

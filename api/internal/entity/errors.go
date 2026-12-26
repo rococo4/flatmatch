@@ -2,42 +2,31 @@ package entity
 
 import (
 	"errors"
-	"fmt"
+	"slices"
+	"strings"
 )
 
-var ErrNotFound = errors.New("not found")
+var (
+	ErrNotFound  = errors.New("not found")
+	ErrNotJoined = errors.New("the questionnaire is not filled in yet")
+	ErrBadImage  = errors.New("the file is not a jpeg, png or webp image")
+)
 
-var ErrSearchLimit = errors.New("active search limit reached")
+// InvalidError называет поля, которые не прошли проверку.
+type InvalidError struct{ Fields []string }
 
-var ErrSearchClosed = errors.New("search is closed")
+func (e *InvalidError) Error() string { return "invalid fields: " + strings.Join(e.Fields, ", ") }
 
-var ErrPointLimit = errors.New("point limit reached")
-
-var ErrPhotoLimit = errors.New("photo limit reached")
-
-var ErrLikeLimit = errors.New("daily like limit reached")
-
-var ErrNeedSearch = errors.New("an active search is required to like")
-
-var ErrNeedEnter = errors.New("the pool is visible to its members only")
-
-var ErrNotApproved = errors.New("profile is not approved yet")
-
-var ErrPointNotActive = errors.New("point is not active")
-
-var ErrPointNotPaused = errors.New("point is not paused")
-
-var ErrNotVotable = errors.New("only market flats with a link take votes")
-
-var ErrSelfTarget = errors.New("the target is the caller")
-
-type FieldsError struct {
-	Err    error
-	Fields []string
+func invalid(checks map[string]bool) error {
+	var fields []string
+	for field, bad := range checks {
+		if bad {
+			fields = append(fields, field)
+		}
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	slices.Sort(fields)
+	return &InvalidError{Fields: fields}
 }
-
-func (e *FieldsError) Error() string {
-	return fmt.Sprintf("%v: %v", e.Err, e.Fields)
-}
-
-func (e *FieldsError) Unwrap() error { return e.Err }

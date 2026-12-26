@@ -33,32 +33,13 @@ func TestValidateAcceptsGenuineInitData(t *testing.T) {
 	v := newTestValidator(t, 24*time.Hour)
 	raw := Sign(testToken, validParams())
 
-	data, err := v.Validate(raw)
+	user, err := v.Validate(raw)
 	if err != nil {
 		t.Fatalf("Validate() returned error for genuine initData: %v", err)
 	}
 
-	if got, want := data.User.ID, int64(42); got != want {
-		t.Errorf("User.ID = %d, want %d", got, want)
-	}
-
-	if got, want := data.User.FirstName, "Арсений"; got != want {
-		t.Errorf("User.FirstName = %q, want %q", got, want)
-	}
-	if got, want := data.User.LastName, "Лебедев"; got != want {
-		t.Errorf("User.LastName = %q, want %q", got, want)
-	}
-	if got, want := data.User.Username, "arsenii"; got != want {
-		t.Errorf("User.Username = %q, want %q", got, want)
-	}
-	if got, want := data.User.PhotoURL, "https://t.me/i/userpic/320/arsenii.jpg"; got != want {
-		t.Errorf("User.PhotoURL = %q, want %q", got, want)
-	}
-	if !data.AuthDate.Equal(fixedNow) {
-		t.Errorf("AuthDate = %s, want %s", data.AuthDate, fixedNow)
-	}
-	if data.Raw != raw {
-		t.Errorf("Raw was not preserved verbatim")
+	if want := (User{ID: 42, FirstName: "Арсений", Username: "arsenii"}); user != want {
+		t.Errorf("Validate() = %+v, want %+v", user, want)
 	}
 }
 
@@ -73,27 +54,16 @@ const (
 		"%22last_name%22%3A%22%22%2C%22username%22%3A%22rococo_4%22%2C%22language_code%22%3A%22ru%22%2C" +
 		"%22is_premium%22%3Atrue%2C%22allows_write_to_pm%22%3Atrue%2C" +
 		"%22photo_url%22%3A%22https%3A%2F%2Ft.me%2Fi%2Fuserpic%2F320%2Fx.svg%22%7D"
-
-	externallySignedUserID int64 = 188993596
 )
 
 func TestValidateAcceptsExternallySignedInitData(t *testing.T) {
-	data, err := newTestValidator(t, 24*time.Hour).Validate(externallySignedInitData)
+	user, err := newTestValidator(t, 24*time.Hour).Validate(externallySignedInitData)
 	if err != nil {
 		t.Fatalf("Validate() rejected initData signed outside this package: %v", err)
 	}
 
-	if got := data.User.ID; got != externallySignedUserID {
-		t.Errorf("User.ID = %d, want %d", got, externallySignedUserID)
-	}
-	if got, want := data.User.FirstName, "Сеня"; got != want {
-		t.Errorf("User.FirstName = %q, want %q", got, want)
-	}
-	if got, want := data.QueryID, "AAE80EMLAAAAADzQQws6Dwtk"; got != want {
-		t.Errorf("QueryID = %q, want %q", got, want)
-	}
-	if !data.User.IsPremium {
-		t.Error("IsPremium was not decoded")
+	if want := (User{ID: 188993596, FirstName: "Сеня", Username: "rococo_4"}); user != want {
+		t.Errorf("Validate() = %+v, want %+v", user, want)
 	}
 }
 

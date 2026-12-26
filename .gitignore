@@ -21,13 +21,6 @@ node_modules/
 npm-debug.log*
 yarn-error.log*
 
-# Python (parser)
-__pycache__/
-*.py[cod]
-/parser/.venv/
-/parser/*.session
-/parser/*.session-journal
-
 # Docker / Caddy state
 /caddy_data/
 /caddy_config/
@@ -39,4 +32,3 @@ __pycache__/
 
 # OS
 .DS_Store
-api/genzones

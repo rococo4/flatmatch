@@ -17,9 +17,7 @@ func main() {
 	var (
 		tgID     = flag.Int64("id", 777000001, "Telegram user id to impersonate")
 		name     = flag.String("name", "Арсений", "first name")
-		lastName = flag.String("last-name", "", "last name")
 		username = flag.String("username", "dev_user", "Telegram @username, without the @")
-		photoURL = flag.String("photo", "", "photo URL")
 		age      = flag.Duration("age", 0, "how long ago the data was issued, e.g. 25h to test expiry")
 	)
 	flag.Parse()
@@ -34,14 +32,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	user, err := json.Marshal(tma.User{
-		ID:           *tgID,
-		FirstName:    *name,
-		LastName:     *lastName,
-		Username:     *username,
-		PhotoURL:     *photoURL,
-		LanguageCode: "ru",
-	})
+	user, err := json.Marshal(tma.User{ID: *tgID, FirstName: *name, Username: *username})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "build user payload: %v\n", err)
 		os.Exit(1)

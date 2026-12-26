@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "local", "runtimeExecutable": "scripts/dev-local.sh", "port": 5173 }
+  ]
+}

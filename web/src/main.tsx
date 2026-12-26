@@ -1,35 +1,20 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-// Единственный слой поверх темы Telegram: всё, кроме шапок типов карточек,
-// цвета поиска и вердикт-чипов, выражено через --tg-theme-* (§10).
-import './styles/tokens.css';
-import './index.css';
+import './styles.css';
 import { App } from './App';
-import { initTelegram } from './telegram/init';
-import { mockTelegramEnvIfNeeded } from './telegram/mockEnv';
+import { connect } from './telegram';
 
-// Mocking must happen before the SDK reads launch parameters, and both must
-// happen before React renders anything that talks to Telegram.
-if (import.meta.env.DEV) {
-  mockTelegramEnvIfNeeded();
-}
+const root = createRoot(document.getElementById('root')!);
 
 try {
-  initTelegram(import.meta.env.DEV);
+  connect();
+  root.render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
 } catch (error) {
-  // Opened outside Telegram in a production build: there is no client to talk
-  // to, and nothing below will work. Say so in plain words instead of leaving
-  // a blank page.
-  document.body.innerHTML =
-    '<p style="font-family: system-ui; padding: 24px; text-align: center">' +
-    'Это Telegram Mini App — открой его через бота FlatMatch.</p>';
-  console.error('[flatmatch] not running inside Telegram', error);
-  throw error;
+  console.error('not inside Telegram', error);
+  root.render(<div className="screen"><div className="empty">Открой Flat Match через бота в Telegram</div></div>);
 }
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);

@@ -1,0 +1,142 @@
+import { type ReactNode } from 'react';
+
+import type { Card, Me, Person, Search } from '../api';
+import { ago, hasFilters, homeCost, homeTitle, nameAge, priceRange, QUESTIONS, status, unanswered } from '../format';
+import { openChat } from '../telegram';
+import { Action, Avatar, Cell, Chevron, Empty, FilterIcon, Pencil, Plus, Section, Thumb, Title, Toggle } from '../ui';
+import { PersonCard } from './PersonCard';
+
+/* Люди */
+
+interface FeedProps {
+  person: Person | undefined;
+  hasHome: boolean;
+  search: Search;
+  onAddHome: () => void;
+  onFilters: () => void;
+  onNext: () => void;
+  /** Есть, когда лента кончилась, а пролистанных можно вернуть. */
+  onAgain?: () => Promise<void>;
+  onRespond: () => void;
+  onHome: () => void;
+}
+
+export function FeedTab({ person, hasHome, search, onAddHome, onFilters, onNext, onAgain, onRespond, onHome }: FeedProps) {
+  if (!person) {
+    const narrow = hasFilters(search);
+    return (
+      <Empty title="Пока всё" picture action={
+        <div style={{ display: 'grid', gap: 8 }}>
+          {onAgain && <Action onClick={onAgain}>Показать ещё раз</Action>}
+          <button type="button" className={onAgain ? 'button second' : 'button'} style={{ padding: '0 24px' }} onClick={onFilters}>{narrow ? 'Изменить фильтры' : 'Указать округ и цену'}</button>
+        </div>
+      }>
+        Напишу, когда появятся новые люди.{narrow ? ' Или расширь поиск.' : ' Чтобы не присылать лишнего, укажи округ и цену.'}
+      </Empty>
+    );
+  }
+  return (
+    <div className="feed">
+      <div className="top">
+        {hasHome ? <span /> : <button type="button" className="button small call" onClick={onAddHome}><Plus />Добавить жильё</button>}
+        <button type="button" className="button small second" onClick={onFilters}><FilterIcon />Фильтры</button>
+      </div>
+      <PersonCard key={person.id} person={person} onHome={onHome} />
+      <div className="pair spring">
+        <button type="button" className="button second" onClick={onNext}>Дальше</button>
+        <button type="button" className="button" onClick={onRespond}>Откликнуться</button>
+      </div>
+    </div>
+  );
+}
+
+/* Отклики */
+
+function about({ home, okrugs, price_min, price_max }: Person): string {
+  if (home) return `${homeTitle(home)}, ${home.station}`;
+  return [status(home), okrugs.join(', ') || priceRange(price_min, price_max)].filter(Boolean).join(', ');
+}
+
+export function RepliesTab({ cards, onOpen }: { cards: Card[]; onOpen: (card: Card) => void }) {
+  if (!cards.length) return <Empty title="Пока пусто">Здесь будут отклики и мэтчи. Откликнись на кого-нибудь первым.</Empty>;
+  const group = (state: Card['state'], head: string, side: (card: Card) => ReactNode) => {
+    const list = cards.filter((c) => c.state === state);
+    return list.length > 0 && (
+      <Section head={head}>
+        {list.map((card) => (
+          <div key={card.person.id} className="cell" style={{ padding: 0, gap: 0 }}>
+            <button type="button" className="cell" style={{ flex: 1, minWidth: 0 }} onClick={() => onOpen(card)}>
+              <Avatar src={card.person.photo} size={52} />
+              <span className="main">{nameAge(card.person)}<span className="sub" style={{ display: 'block' }}>{about(card.person)}</span></span>
+              {state !== 'match' && <span className="value">{side(card)}</span>}
+            </button>
+            {state === 'match' && side(card)}
+          </div>
+        ))}
+      </Section>
+    );
+  };
+  return (
+    <div className="body">
+      <Title>Отклики</Title>
+      {group('incoming', 'Хотят познакомиться', () => <Chevron />)}
+      {group('match', 'Мэтчи', (card) => card.username && (
+        <button type="button" className="link" style={{ minHeight: 46, padding: '0 16px' }} onClick={() => openChat(card.username)}>Написать</button>
+      ))}
+      {group('waiting', 'Ждём ответа', (card) => card.at && ago(card.at))}
+    </div>
+  );
+}
+
+/* Профиль */
+
+interface ProfileProps {
+  me: Me;
+  onAbout: () => void;
+  onFilters: () => void;
+  onLife: () => void;
+  onHome: () => void;
+  onShown: (shown: boolean) => void;
+}
+
+const MATE = { any: 'любой', female: 'девушка', male: 'парень' };
+
+export function ProfileTab({ me, onAbout, onFilters, onLife, onHome, onShown }: ProfileProps) {
+  const answered = QUESTIONS.length - unanswered(me.life).length;
+  return (
+    <div className="body">
+      <div className="center" style={{ gap: 12, padding: '10px 16px 0' }}>
+        <Avatar src={me.photo} size={76} />
+        <div>
+          <h1><span style={{ position: 'relative' }}>{me.name}, {me.age}<button type="button" className="edit" aria-label="Изменить «О тебе»" onClick={onAbout}><Pencil /></button></span></h1>
+          <div className="pill">{status(me.home)}</div>
+          <p style={{ marginTop: 8, color: 'var(--hint)', textWrap: 'balance', overflowWrap: 'anywhere' }}>{me.about}</p>
+        </div>
+      </div>
+      <Section head="Что ищешь">
+        <Cell title="Округ" value={me.search.okrugs.join(', ') || 'вся Москва'} onClick={onFilters} />
+        <Cell title="Цена" value={priceRange(me.search.price_min, me.search.price_max) || 'любая'} onClick={onFilters} />
+        <Cell title="Сосед" value={MATE[me.mate]} onClick={onAbout} />
+      </Section>
+      <Section foot="Видны только после мэтча">
+        <Cell title="Ответы про быт" onClick={onLife}
+          value={answered === 0 ? 'не заполнены' : answered === QUESTIONS.length ? 'заполнены' : `${answered} из ${QUESTIONS.length}`} />
+      </Section>
+      {me.home ? (
+        <Section>
+          <Cell title={homeTitle(me.home)} sub={<>{me.home.station}<br />{homeCost(me.home)}</>} before={<Thumb src={me.home.photos[0]?.url} />} onClick={onHome} />
+        </Section>
+      ) : (
+        <Section foot="Статус сменится на «Есть жильё»">
+          <button type="button" className="cell link" onClick={onHome}>
+            <span style={{ display: 'flex', padding: 7, borderRadius: 7, background: 'var(--button)', color: 'var(--button-text)' }}><Plus /></span>
+            <span className="main">Добавить жильё</span>
+          </button>
+        </Section>
+      )}
+      <Section foot={me.shown ? 'Выключи, когда найдёшь соседа' : 'Сейчас тебя нет в ленте'}>
+        <Toggle look="switch" title="Показывать меня другим" on={me.shown} onChange={onShown} />
+      </Section>
+    </div>
+  );
+}

@@ -16,23 +16,11 @@ import (
 
 const clockSkew = 5 * time.Minute
 
+// User — кто открыл приложение.
 type User struct {
-	ID              int64  `json:"id"`
-	FirstName       string `json:"first_name"`
-	LastName        string `json:"last_name,omitempty"`
-	Username        string `json:"username,omitempty"`
-	LanguageCode    string `json:"language_code,omitempty"`
-	PhotoURL        string `json:"photo_url,omitempty"`
-	IsPremium       bool   `json:"is_premium,omitempty"`
-	AllowsWriteToPM bool   `json:"allows_write_to_pm,omitempty"`
-}
-
-type InitData struct {
-	User       User
-	AuthDate   time.Time
-	QueryID    string
-	StartParam string
-	Raw        string
+	ID        int64  `json:"id"`
+	FirstName string `json:"first_name"`
+	Username  string `json:"username,omitempty"`
 }
 
 type Validator struct {
@@ -40,8 +28,6 @@ type Validator struct {
 	ttl    time.Duration
 	now    func() time.Time
 }
-
-var excludedFromHash = []string{"hash"}
 
 var (
 	ErrMalformed = errors.New("initData is malformed")
@@ -66,62 +52,56 @@ func NewValidator(botToken string, ttl time.Duration) *Validator {
 	}
 }
 
-func (v *Validator) Validate(raw string) (InitData, error) {
+func (v *Validator) Validate(raw string) (User, error) {
 	if raw == "" {
-		return InitData{}, fmt.Errorf("%w: empty", ErrMalformed)
+		return User{}, fmt.Errorf("%w: empty", ErrMalformed)
 	}
 
 	values, err := url.ParseQuery(raw)
 	if err != nil {
-		return InitData{}, fmt.Errorf("%w: not a query string", ErrMalformed)
+		return User{}, fmt.Errorf("%w: not a query string", ErrMalformed)
 	}
 
 	for key, vals := range values {
 		if len(vals) > 1 {
-			return InitData{}, fmt.Errorf("%w: field %q appears %d times", ErrMalformed, key, len(vals))
+			return User{}, fmt.Errorf("%w: field %q appears %d times", ErrMalformed, key, len(vals))
 		}
 	}
 
 	wantHash := values.Get("hash")
 	if wantHash == "" {
-		return InitData{}, ErrMissingHash
+		return User{}, ErrMissingHash
 	}
 	wantMAC, err := hex.DecodeString(wantHash)
 	if err != nil {
-		return InitData{}, fmt.Errorf("%w: hash is not hex", ErrMalformed)
+		return User{}, fmt.Errorf("%w: hash is not hex", ErrMalformed)
 	}
 
 	if !hmac.Equal(wantMAC, v.sign(values)) {
-		return InitData{}, ErrBadHash
+		return User{}, ErrBadHash
 	}
 
 	authDate, err := parseAuthDate(values.Get("auth_date"))
 	if err != nil {
-		return InitData{}, err
+		return User{}, err
 	}
 	if err := v.checkFreshness(authDate); err != nil {
-		return InitData{}, err
+		return User{}, err
 	}
 
 	rawUser := values.Get("user")
 	if rawUser == "" {
-		return InitData{}, ErrMissingUser
+		return User{}, ErrMissingUser
 	}
 	var user User
 	if err := json.Unmarshal([]byte(rawUser), &user); err != nil {
-		return InitData{}, fmt.Errorf("%w: user is not valid JSON", ErrMalformed)
+		return User{}, fmt.Errorf("%w: user is not valid JSON", ErrMalformed)
 	}
 	if user.ID == 0 {
-		return InitData{}, fmt.Errorf("%w: user has no id", ErrMissingUser)
+		return User{}, fmt.Errorf("%w: user has no id", ErrMissingUser)
 	}
 
-	return InitData{
-		User:       user,
-		AuthDate:   authDate,
-		QueryID:    values.Get("query_id"),
-		StartParam: values.Get("start_param"),
-		Raw:        raw,
-	}, nil
+	return user, nil
 }
 
 func (v *Validator) sign(values url.Values) []byte {
@@ -155,7 +135,7 @@ func parseAuthDate(raw string) (time.Time, error) {
 func dataCheckString(values url.Values) string {
 	keys := make([]string, 0, len(values))
 	for key := range values {
-		if !slices.Contains(excludedFromHash, key) {
+		if key != "hash" {
 			keys = append(keys, key)
 		}
 	}
@@ -171,4 +151,11 @@ func dataCheckString(values url.Values) string {
 		b.WriteString(values.Get(key))
 	}
 	return b.String()
+}
+
+// Sign подписывает данные запуска, как это делает Telegram. Нужна тестам и
+// входу из обычного браузера.
+func Sign(botToken string, params url.Values) string {
+	params.Set("hash", hex.EncodeToString(NewValidator(botToken, 0).sign(params)))
+	return params.Encode()
 }

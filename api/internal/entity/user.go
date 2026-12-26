@@ -1,122 +1,151 @@
 package entity
 
 import (
-	"strings"
+	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
 
-const OnboardingSteps = 12
-
-const MaxUserPhotos = 5
-
-type Status string
-
 const (
-	StatusUnknown Status = unknown
+	AgeMin      = 18
+	AgeMax      = 99
+	AboutMaxLen = 300
 
-	StatusDraft Status = "draft"
-
-	StatusPending Status = "pending"
-
-	StatusActive Status = "active"
-
-	StatusBanned Status = "banned"
+	// После стольких дней тишины бот спрашивает «Ещё ищешь?», ещё через столько
+	// без ответа карточка пропадает из ленты. Любой заход в приложение или ответ
+	// боту возвращает её обратно.
+	AskAfterDays  = 7
+	HideAfterDays = 10
 )
 
-type ModerationStatus string
-
 const (
-	ModerationUnknown ModerationStatus = unknown
-
-	ModerationPending  ModerationStatus = "pending"
-	ModerationOK       ModerationStatus = "ok"
-	ModerationRejected ModerationStatus = "rejected"
+	Male   = "male"
+	Female = "female"
+	Any    = "any"
 )
 
-type TelegramIdentity struct {
-	ID       int64
-	Name     string
-	Username string
-}
+const (
+	LookForAll    = "all"
+	LookForHome   = "home"
+	LookForPeople = "people"
+)
+
+var Okrugs = []string{"ЦАО", "САО", "СВАО", "ВАО", "ЮВАО", "ЮАО", "ЮЗАО", "ЗАО", "СЗАО", "ЗелАО", "НАО", "ТАО"}
 
 type User struct {
 	ID         uuid.UUID
 	TelegramID int64
+	Username   string
+	Name       string
+	PhotoKey   string
 
-	Name     string
-	Username string
+	About  About
+	Life   Life
+	Search Search
+	Home   *Home
 
-	Profile Profile
-
-	PhotoKeys   []string
-	PhotoStatus ModerationStatus
-	AboutStatus ModerationStatus
-
-	Status         Status
-	OnboardingStep int
-	Source         string
-
-	LastSeen  time.Time
-	CreatedAt time.Time
+	Joined bool
+	Shown  bool
+	Banned bool
 }
 
-func ParseStatus(raw string) Status {
-	return parseEnum(raw, StatusDraft, StatusPending, StatusActive, StatusBanned)
+type About struct {
+	Gender string `json:"gender"`
+	Age    int    `json:"age"`
+	Mate   string `json:"mate"`
+	Text   string `json:"about"`
 }
 
-func ParseModerationStatus(raw string) ModerationStatus {
-	return parseEnum(raw, ModerationPending, ModerationOK, ModerationRejected)
+// Life — пять вопросов про быт. Пустая строка значит «не ответил».
+type Life struct {
+	Smoking  string `json:"smoking"`
+	Pets     string `json:"pets"`
+	Cleaning string `json:"cleaning"`
+	Guests   string `json:"guests"`
+	Expenses string `json:"expenses"`
 }
 
-func DisplayName(firstName, lastName string) string {
-	return strings.TrimSpace(firstName + " " + lastName)
+type Search struct {
+	LookFor  string   `json:"look_for"`
+	Okrugs   []string `json:"okrugs"`
+	PriceMin *int     `json:"price_min"`
+	PriceMax *int     `json:"price_max"`
 }
 
-func ReorderPhotos(keys []string, order []int) ([]string, bool) {
-	if len(order) != len(keys) {
-		return nil, false
+// Home — жильё, в которое человек зовёт соседа.
+type Home struct {
+	Kind      string
+	Station   string
+	Residents string
+	PhotoKeys []string
+	Area      *int
+	FreeFrom  *time.Time
+	Rent      int
+	Bills     *int
+	Deposit   *int
+}
+
+// FeedQuery — что лента не может узнать из самого смотрящего.
+type FeedQuery struct {
+	Stations []string  // станции в округах смотрящего
+	Okrugs   []string  // округа, где его жильё
+	Since    time.Time // только появившиеся позже; ноль — все
+	Skipped  bool      // вместе с теми, кого пролистали
+	Limit    int
+}
+
+func (a About) Validate() error {
+	return invalid(map[string]bool{
+		"gender": a.Gender != Male && a.Gender != Female,
+		"age":    a.Age < AgeMin || a.Age > AgeMax,
+		"mate":   a.Mate != Any && a.Mate != Male && a.Mate != Female,
+		"about":  a.Text == "" || utf8.RuneCountInString(a.Text) > AboutMaxLen,
+	})
+}
+
+func (l Life) Validate() error {
+	return invalid(map[string]bool{
+		"smoking":  !answer(l.Smoking, "no", "outside", "home"),
+		"pets":     !answer(l.Pets, "have", "fine", "allergy"),
+		"cleaning": !answer(l.Cleaning, "at_once", "schedule", "as_it_goes"),
+		"guests":   !answer(l.Guests, "quiet", "sometimes", "often"),
+		"expenses": !answer(l.Expenses, "equally", "receipts", "separate"),
+	})
+}
+
+func (s Search) Validate() error {
+	unknown := func(o string) bool { return !slices.Contains(Okrugs, o) }
+	return invalid(map[string]bool{
+		"look_for":  s.LookFor != LookForAll && s.LookFor != LookForHome && s.LookFor != LookForPeople,
+		"okrugs":    slices.ContainsFunc(s.Okrugs, unknown),
+		"price_min": s.PriceMin != nil && !price(*s.PriceMin, 0),
+		"price_max": s.PriceMax != nil && (!price(*s.PriceMax, 1) || s.PriceMin != nil && *s.PriceMin > *s.PriceMax),
+	})
+}
+
+// Validate проверяет всё, кроме станции: справочник знает только сервис.
+func (h Home) Validate() error {
+	return invalid(map[string]bool{
+		"kind":      h.Kind != "room" && h.Kind != "flat",
+		"residents": utf8.RuneCountInString(h.Residents) > 60,
+		"photos":    len(h.PhotoKeys) > 10,
+		"area":      h.Area != nil && (*h.Area < 1 || *h.Area > 1000),
+		"rent":      !price(h.Rent, 1),
+		"bills":     h.Bills != nil && !price(*h.Bills, 0),
+		"deposit":   h.Deposit != nil && !price(*h.Deposit, 0),
+	})
+}
+
+// Cost — сколько жильё стоит в месяц с человека вместе со счетами.
+func (h Home) Cost() int {
+	if h.Bills == nil {
+		return h.Rent
 	}
-
-	seen := make([]bool, len(keys))
-	out := make([]string, 0, len(keys))
-	for _, i := range order {
-		if i < 0 || i >= len(keys) || seen[i] {
-			return nil, false
-		}
-		seen[i] = true
-		out = append(out, keys[i])
-	}
-	return out, true
+	return h.Rent + *h.Bills
 }
 
-func RemovePhoto(keys []string, index int) ([]string, bool) {
-	if index < 0 || index >= len(keys) {
-		return nil, false
-	}
+func answer(v string, options ...string) bool { return v == "" || slices.Contains(options, v) }
 
-	out := make([]string, 0, len(keys)-1)
-	out = append(out, keys[:index]...)
-	return append(out, keys[index+1:]...), true
-}
-
-func (u User) MissingFields() []string {
-	missing := u.Profile.MissingFields()
-	if len(u.PhotoKeys) == 0 {
-		missing = append(missing, "photo")
-	}
-	return missing
-}
-
-func (u User) Visible() bool {
-	return u.Status == StatusActive
-}
-
-func (u User) PhotoApproved() bool {
-	return u.PhotoStatus == ModerationOK && len(u.PhotoKeys) > 0
-}
-
-func (u User) AboutApproved() bool {
-	return u.AboutStatus == ModerationOK && u.Profile.About != ""
-}
+func price(v, from int) bool { return v >= from && v <= 1_000_000 }

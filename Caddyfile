@@ -1,6 +1,6 @@
 # Caddy is the only thing exposed on the VPS: it terminates TLS, serves the
 # built Mini App, and proxies the API. HTTPS is not optional — Telegram refuses
-# to open a Mini App over plain HTTP (§10).
+# to open a Mini App over plain HTTP.
 #
 # DOMAIN comes from .env. On a real domain Caddy obtains a certificate from
 # Let's Encrypt automatically; with the default `localhost` it issues a local

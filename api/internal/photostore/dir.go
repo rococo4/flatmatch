@@ -1,84 +1,92 @@
+// Package photostore хранит фотографии на диске. В базе лежат ключи вида
+// «<id владельца>/<случайное имя>.jpg», адрес собирается при выдаче.
 package photostore
 
 import (
-	"context"
+	"errors"
 	"fmt"
-	"io"
+	"io/fs"
+	"net/http"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/google/uuid"
+
+	"flatmatch/api/internal/entity"
 )
 
-type Dir struct {
-	root    string
-	baseURL string
+const URLPrefix = "/media/"
+
+var extensions = map[string]string{
+	"image/jpeg": ".jpg",
+	"image/png":  ".png",
+	"image/webp": ".webp",
 }
 
-func NewDir(root, baseURL string) (*Dir, error) {
+type Dir struct{ root string }
+
+func NewDir(root string) (*Dir, error) {
 	if err := os.MkdirAll(root, 0o750); err != nil {
 		return nil, fmt.Errorf("create photo directory %s: %w", root, err)
 	}
-	return &Dir{root: root, baseURL: strings.TrimSuffix(baseURL, "/")}, nil
+	return &Dir{root: root}, nil
 }
 
-func (d *Dir) Put(_ context.Context, key string, r io.Reader, _ string) error {
-	name, err := d.Path(key)
-	if err != nil {
-		return err
+// Save кладёт картинку владельца и возвращает её ключ. Тип берётся из самого
+// файла, а не из того, что сказал клиент.
+func (d *Dir) Save(owner uuid.UUID, image []byte) (string, error) {
+	ext, ok := extensions[http.DetectContentType(image)]
+	if !ok {
+		return "", entity.ErrBadImage
 	}
-
+	key := owner.String() + "/" + uuid.NewString() + ext
+	name := d.path(key)
 	if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
-		return fmt.Errorf("create directory for %s: %w", key, err)
+		return "", fmt.Errorf("create directory for %s: %w", key, err)
 	}
-
-	tmp, err := os.CreateTemp(filepath.Dir(name), ".upload-*")
-	if err != nil {
-		return fmt.Errorf("create temporary file for %s: %w", key, err)
+	if err := os.WriteFile(name, image, 0o640); err != nil {
+		return "", fmt.Errorf("write %s: %w", key, err)
 	}
-	defer func() {
-		tmp.Close()
-		os.Remove(tmp.Name())
-	}()
-
-	if _, err := io.Copy(tmp, r); err != nil {
-		return fmt.Errorf("write %s: %w", key, err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("close %s: %w", key, err)
-	}
-	if err := os.Rename(tmp.Name(), name); err != nil {
-		return fmt.Errorf("publish %s: %w", key, err)
-	}
-	return nil
+	return key, nil
 }
 
-func (d *Dir) Delete(_ context.Context, key string) error {
-	name, err := d.Path(key)
-	if err != nil {
-		return err
-	}
-	if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
+func (d *Dir) Read(key string) ([]byte, error) { return os.ReadFile(d.path(key)) }
+
+func (d *Dir) Delete(key string) error {
+	if err := os.Remove(d.path(key)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("delete %s: %w", key, err)
 	}
 	return nil
 }
 
-func (d *Dir) URL(key string) string {
+// Owns — ключ выдан этому владельцу, а не подсмотрен у другого.
+func Owns(owner uuid.UUID, key string) bool {
+	name, ok := strings.CutPrefix(key, owner.String()+"/")
+	return ok && filepath.IsLocal(name) && !strings.ContainsAny(name, `/\`)
+}
+
+func URL(key string) string {
 	if key == "" {
 		return ""
 	}
-	return d.baseURL + "/" + key
+	return URLPrefix + key
 }
 
-func (d *Dir) Root() string { return d.root }
+// Handler отдаёт файлы, но не списки каталогов: в них видны чужие ключи.
+func (d *Dir) Handler() http.Handler {
+	files := http.StripPrefix(URLPrefix, http.FileServer(http.Dir(d.root)))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if info, err := os.Stat(d.path(strings.TrimPrefix(r.URL.Path, URLPrefix))); err != nil || info.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		files.ServeHTTP(w, r)
+	})
+}
 
-func (d *Dir) Path(key string) (string, error) {
-	clean := path.Clean("/" + key)
-	name := filepath.Join(d.root, filepath.FromSlash(clean))
-
-	if !strings.HasPrefix(name, filepath.Clean(d.root)+string(os.PathSeparator)) {
-		return "", fmt.Errorf("photo key %q escapes the store", key)
-	}
-	return name, nil
+// path не выпускает ключ за пределы хранилища.
+func (d *Dir) path(key string) string {
+	return filepath.Join(d.root, filepath.Clean("/"+filepath.FromSlash(key)))
 }

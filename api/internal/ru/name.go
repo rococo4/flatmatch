@@ -1,75 +1,59 @@
+// Package ru склоняет имена.
 package ru
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
-const consonants = "бвгджзклмнпрстфхцчшщ"
+// Name — имя в падежах, которые нужны текстам: «отклик у Ани», «написать Ане»,
+// «мэтч с Аней».
+type Name struct{ Nom, Gen, Dat, Ins string }
 
-const hushing = "гкхжчшщ"
+// Склоняем только одно слово кириллицей: «Аня», но не «Аня Петрова» и не «Bob».
+var simple = regexp.MustCompile(`^[А-ЯЁа-яё]{2,}$`)
 
-const sibilants = "жчшщц"
-
-var exceptions = map[string][2]string{
-	"Илья":   {"Ильи", "Ильёй"},
-	"Пётр":   {"Петра", "Петром"},
-	"Петр":   {"Петра", "Петром"},
-	"Лев":    {"Льва", "Львом"},
-	"Павел":  {"Павла", "Павлом"},
-	"Любовь": {"Любови", "Любовью"},
+var exceptions = map[string]Name{
+	"илья":   {"Илья", "Ильи", "Илье", "Ильёй"},
+	"пётр":   {"Пётр", "Петра", "Петру", "Петром"},
+	"петр":   {"Петр", "Петра", "Петру", "Петром"},
+	"лев":    {"Лев", "Льва", "Льву", "Львом"},
+	"павел":  {"Павел", "Павла", "Павлу", "Павлом"},
+	"любовь": {"Любовь", "Любови", "Любови", "Любовью"},
 }
 
-func GenitiveFirstName(name string) string {
-	if forms, ok := exceptions[strings.TrimSpace(name)]; ok {
-		return forms[0]
+func Decline(name string, female bool) Name {
+	if forms, ok := exceptions[strings.ToLower(name)]; ok {
+		return forms
 	}
-	runes := []rune(strings.TrimSpace(name))
-	if len(runes) == 0 {
-		return name
+	if !simple.MatchString(name) {
+		return Name{name, name, name, name}
 	}
 
-	last := runes[len(runes)-1]
-	head := string(runes)
+	runes := []rune(name)
+	last, before := runes[len(runes)-1], runes[len(runes)-2]
 	stem := string(runes[:len(runes)-1])
 	switch {
-	case last == 'а' && len(runes) > 1 && strings.ContainsRune(hushing, runes[len(runes)-2]):
-		return stem + "и"
 	case last == 'а':
-		return stem + "ы"
+		gen, ins := "ы", "ой"
+		if strings.ContainsRune("гкхжчшщ", before) {
+			gen = "и"
+		}
+		if strings.ContainsRune("жчшщц", before) {
+			ins = "ей"
+		}
+		return Name{name, stem + gen, stem + "е", stem + ins}
+	case last == 'я' && before == 'и': // Мария, но не Аня
+		return Name{name, stem + "и", stem + "и", stem + "ей"}
 	case last == 'я':
-		return stem + "и"
+		return Name{name, stem + "и", stem + "е", stem + "ей"}
+	case female: // Николь, Элен
+		return Name{name, name, name, name}
 	case last == 'й' || last == 'ь':
-		return stem + "я"
-	case strings.ContainsRune(consonants, last):
-		return head + "а"
-	default:
-
-		return head
-	}
-}
-
-func InstrumentalFirstName(name string) string {
-	if forms, ok := exceptions[strings.TrimSpace(name)]; ok {
-		return forms[1]
-	}
-	runes := []rune(strings.TrimSpace(name))
-	if len(runes) == 0 {
-		return name
-	}
-
-	last := runes[len(runes)-1]
-	head := string(runes)
-	stem := string(runes[:len(runes)-1])
-	switch {
-	case last == 'а' && len(runes) > 1 && strings.ContainsRune(sibilants, runes[len(runes)-2]):
-		return stem + "ей"
-	case last == 'а':
-		return stem + "ой"
-	case last == 'я':
-		return stem + "ей"
-	case last == 'й' || last == 'ь':
-		return stem + "ем"
-	case strings.ContainsRune(consonants, last):
-		return head + "ом"
-	default:
-		return head
+		return Name{name, stem + "я", stem + "ю", stem + "ем"}
+	case strings.ContainsRune("бвгджзклмнпрстфхцчшщ", last):
+		return Name{name, name + "а", name + "у", name + "ом"}
+	default: // Али, Отто
+		return Name{name, name, name, name}
 	}
 }

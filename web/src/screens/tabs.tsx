@@ -1,10 +1,20 @@
 import { type ReactNode } from 'react';
 
 import type { Card, Me, Person } from '../api';
-import { ago, hasFilters, homeCost, homeTitle, nameAge, priceRange, QUESTIONS, shareLabel, shareText, status, unanswered } from '../format';
-import { openChat, share } from '../telegram';
+import { ago, hasFilters, homeCost, homeTitle, nameAge, priceRange, QUESTIONS, shareText, status, unanswered } from '../format';
+import { copy, openChat, share } from '../telegram';
 import { Action, Avatar, Cell, Chevron, Empty, FilterIcon, Pencil, Plus, Section, Thumb, Title, Toggle } from '../ui';
 import { PersonCard } from './PersonCard';
+
+/** Две кнопки со ссылкой на свою карточку. */
+function ShareLink({ me, onCopied }: { me: Me; onCopied: () => void }) {
+  return (
+    <div className="share">
+      <button type="button" className="button small second" onClick={() => void copy(me.share).then(onCopied)}>Скопировать ссылку</button>
+      <button type="button" className="button small second" onClick={() => share(me.share, shareText(me))}>Отправить</button>
+    </div>
+  );
+}
 
 /* Люди */
 
@@ -18,9 +28,10 @@ interface FeedProps {
   onAgain?: () => Promise<void>;
   onRespond: () => void;
   onHome: () => void;
+  onCopied: () => void;
 }
 
-export function FeedTab({ me, person, onAddHome, onFilters, onNext, onAgain, onRespond, onHome }: FeedProps) {
+export function FeedTab({ me, person, onCopied, onAddHome, onFilters, onNext, onAgain, onRespond, onHome }: FeedProps) {
   if (!person) {
     const narrow = hasFilters(me.search);
     return (
@@ -28,7 +39,7 @@ export function FeedTab({ me, person, onAddHome, onFilters, onNext, onAgain, onR
         <div className="stack">
           {onAgain && <Action onClick={onAgain}>Показать ещё раз</Action>}
           {narrow && <button type="button" className="button second" onClick={onFilters}>Изменить фильтры</button>}
-          {me.shown && <button type="button" className="button second" onClick={() => share(me.share, shareText(me))}>{shareLabel(me)}</button>}
+          {me.shown && <div><div className="foot">Ссылка на твою карточку</div><ShareLink me={me} onCopied={onCopied} /></div>}
         </div>
       }>{narrow ? 'Под твои фильтры больше никого нет.' : 'Новых людей пока нет. Загляни позже.'}</Empty>
     );
@@ -95,11 +106,12 @@ interface ProfileProps {
   onLife: () => void;
   onHome: () => void;
   onShown: (shown: boolean) => void;
+  onCopied: () => void;
 }
 
 const MATE = { any: 'любой', female: 'девушка', male: 'парень' };
 
-export function ProfileTab({ me, onAbout, onFilters, onLife, onHome, onShown }: ProfileProps) {
+export function ProfileTab({ me, onAbout, onFilters, onLife, onHome, onShown, onCopied }: ProfileProps) {
   const answered = QUESTIONS.length - unanswered(me.life).length;
   return (
     <div className="body">
@@ -111,7 +123,7 @@ export function ProfileTab({ me, onAbout, onFilters, onLife, onHome, onShown }: 
           <p style={{ marginTop: 8, color: 'var(--hint)', textWrap: 'balance', overflowWrap: 'anywhere' }}>{me.about}</p>
         </div>
       </div>
-      {me.shown && <button type="button" className="button second" onClick={() => share(me.share, shareText(me))}>{shareLabel(me)}</button>}
+      {me.shown && <ShareLink me={me} onCopied={onCopied} />}
       <Section head="Что ищешь">
         <Cell title="Округ" value={me.search.okrugs.join(', ') || 'вся Москва'} onClick={onFilters} />
         <Cell title="Цена" value={priceRange(me.search.price_min, me.search.price_max) || 'любая'} onClick={onFilters} />

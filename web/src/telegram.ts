@@ -2,6 +2,7 @@ import {
   backButton,
   bindThemeParamsCssVars,
   bindViewportCssVars,
+  copyTextToClipboard,
   expandViewport,
   init,
   isMiniAppDark,
@@ -74,6 +75,8 @@ export function share(url: string, text: string): void {
   if (insideTelegram && openTelegramLink.isAvailable()) openTelegramLink(link);
   else window.open(link, '_blank');
 }
+
+export const copy = (text: string): Promise<void> => copyTextToClipboard(text);
 
 /** Закрывает приложение: человек окажется в чате с ботом. */
 export function closeToBot(): void {

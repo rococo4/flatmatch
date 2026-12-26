@@ -95,6 +95,7 @@ function Main({ me, setMe, stations }: Common) {
   const back = useCallback(() => setViews((v) => v.slice(0, -1)), []);
   const home = useCallback((to?: Tab) => { setViews([]); if (to) setTab(to); }, []);
   const hideToast = useCallback(() => setToast(''), []);
+  const copied = () => setToast('Ссылка скопирована');
 
   /* Лента */
 
@@ -277,13 +278,13 @@ function Main({ me, setMe, stations }: Common) {
           <DevNav />
           {tab === 'people' && (feed === null
             ? <div className="feed" aria-busy="true" />
-            : <FeedTab me={me} person={current}
+            : <FeedTab me={me} person={current} onCopied={copied}
                 onAddHome={() => open({ name: 'myHome' })} onFilters={() => open({ name: 'filters' })}
                 onNext={() => next(current!.id)} onAgain={feed.skipped ? showSkipped : undefined}
                 onRespond={() => respond(current!)} onHome={() => open({ name: 'theirHome', person: current! })} />)}
           {tab === 'replies' && <RepliesTab cards={cards} onOpen={(card) => void openPerson(card.person.id)} />}
           {tab === 'me' && <ProfileTab me={me} onAbout={() => { setDraft(aboutOf(me)); open({ name: 'about' }); }} onFilters={() => open({ name: 'filters' })}
-            onLife={() => open({ name: 'life' })} onHome={() => open({ name: 'myHome' })} onShown={(shown) => void saveShown(shown)} />}
+            onLife={() => open({ name: 'life' })} onHome={() => open({ name: 'myHome' })} onShown={(shown) => void saveShown(shown)} onCopied={copied} />}
           <Tabs tab={tab} incoming={incoming} photo={me.photo} onChange={(next) => { setTab(next); if (next === 'replies') void loadCards(); }} />
         </div>
       )}

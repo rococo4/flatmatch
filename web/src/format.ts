@@ -33,9 +33,6 @@ export const status = (home: unknown) => (home ? 'Есть жильё' : 'Ище
 
 export const nameAge = (person: Person) => `${person.name}, ${person.age}`;
 
-/** Делятся всегда своей карточкой, но у хозяина в ней главное — жильё. */
-export const shareLabel = ({ home }: Me) => (home ? 'Поделиться жильём' : 'Поделиться анкетой');
-
 /** Объявление от первого лица, которое человек отправит в чат вместе со ссылкой. */
 export function shareText({ name, age, about, home, search }: Me): string {
   const what = home

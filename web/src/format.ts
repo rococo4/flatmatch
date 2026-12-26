@@ -1,4 +1,4 @@
-import { ApiError, type Home, type Life, type Me, type Person, type Search } from './api';
+import { ApiError, type Filters, type Home, type Life, type Me, type Person, type Wish } from './api';
 
 const NBSP = '\u00a0';
 
@@ -25,19 +25,27 @@ export function priceRange(min: number | null, max: number | null): string {
   return min !== null ? `от ${rubles(min)}` : '';
 }
 
-export const NO_FILTERS: Search = { look_for: 'all', okrugs: [], price_min: null, price_max: null };
+export const NO_FILTERS: Filters = { look_for: 'all', okrugs: [], price_min: null, price_max: null };
 
-export const hasFilters = (s: Search) => s.look_for !== 'all' || s.okrugs.length > 0 || s.price_min !== null || s.price_max !== null;
+export const hasFilters = (f: Filters) => f.look_for !== 'all' || f.okrugs.length > 0 || f.price_min !== null || f.price_max !== null;
+
+/** Перепутал «от» и «до» — поменяем за него. */
+export function tidy<T extends Wish>(wish: T): T {
+  const min = wish.price_min || null; // ноль значит «любая»
+  const max = wish.price_max || null;
+  const swapped = min !== null && max !== null && min > max;
+  return { ...wish, price_min: swapped ? max : min, price_max: swapped ? min : max };
+}
 
 export const status = (home: unknown) => (home ? 'Есть жильё' : 'Ищет жильё');
 
 export const nameAge = (person: Person) => `${person.name}, ${person.age}`;
 
 /** Объявление от первого лица, которое человек отправит в чат вместе со ссылкой. */
-export function shareText({ name, age, about, home, search }: Me): string {
+export function shareText({ name, age, about, home, wish }: Me): string {
   const what = home
     ? `Ищу соседа: ${homeTitle(home).toLowerCase()}, метро ${home.station}, ${homeCost(home)}`
-    : ['Ищу жильё в Москве', [search.okrugs.join(', '), priceRange(search.price_min, search.price_max)].filter(Boolean).join(', ')].filter(Boolean).join(': ');
+    : ['Ищу жильё в Москве', [wish.okrugs.join(', '), priceRange(wish.price_min, wish.price_max)].filter(Boolean).join(', ')].filter(Boolean).join(': ');
   return `${name}, ${age}. ${what}.\n${about}\n\n${home ? 'Фото и подробности по ссылке, там же можно откликнуться.' : 'Откликнуться можно по ссылке.'}`;
 }
 
@@ -98,6 +106,8 @@ export function errorText(error: unknown): string {
       return 'Не получилось прочитать фото. Попробуй другое';
     case 'too_large':
       return 'Фото слишком большое';
+    case 'invalid':
+      return error.fields.some((f) => f.startsWith('price')) ? 'Проверь цену: не больше 1 000 000 ₽' : 'Проверь, всё ли заполнено верно';
     case 'not_found':
       return 'Этого человека уже нет в поиске';
     default:

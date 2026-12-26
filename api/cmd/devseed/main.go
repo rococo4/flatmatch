@@ -26,7 +26,7 @@ type mock struct {
 	name, photo string
 	about       entity.About
 	life        entity.Life
-	search      entity.Search
+	wish        entity.Wish
 	home        *entity.Home
 	homePhotos  []string
 	message     string
@@ -41,10 +41,9 @@ func mocks() []mock {
 	about := func(gender string, age int, mate, text string) entity.About {
 		return entity.About{Gender: gender, Age: age, Mate: mate, Text: text}
 	}
-	all := entity.Search{LookFor: entity.LookForAll}
 	return []mock{
 		{
-			name: "Аня", photo: "anya", search: all,
+			name: "Аня", photo: "anya",
 			about: about(entity.Female, 26, entity.Any, "Дизайнер, живу с котом. Люблю порядок на кухне, по выходным зову друзей."),
 			life:  entity.Life{Smoking: "no", Pets: "have", Cleaning: "schedule", Guests: "often", Expenses: "equally"},
 			home: &entity.Home{Kind: "room", Station: "Бауманская", Residents: "Аня и кот", Area: n(14),
@@ -53,29 +52,29 @@ func mocks() []mock {
 		},
 		{
 			name: "Лера", photo: "lera", message: "Привет! Давай искать вместе? Могу созвониться вечером.",
-			about:  about(entity.Female, 25, entity.Any, "Иллюстратор, работаю из дома. Люблю чистую кухню и тихие вечера."),
-			search: entity.Search{LookFor: entity.LookForAll, Okrugs: []string{"ЦАО", "ВАО"}, PriceMax: n(38000)},
-			life:   entity.Life{Smoking: "outside", Cleaning: "at_once"},
+			about: about(entity.Female, 25, entity.Any, "Иллюстратор, работаю из дома. Люблю чистую кухню и тихие вечера."),
+			wish:  entity.Wish{Okrugs: []string{"ЦАО", "ВАО"}, PriceMax: n(38000)},
+			life:  entity.Life{Smoking: "outside", Cleaning: "at_once"},
 		},
 		{
-			name: "Марк", photo: "mark", search: all,
+			name: "Марк", photo: "mark",
 			about:      about(entity.Male, 28, entity.Any, "Инженер, встаю рано. Дома тихо, готовлю на двоих."),
 			home:       &entity.Home{Kind: "room", Station: "Курская", Rent: 30000, Bills: n(2000), Deposit: n(0)},
 			homePhotos: []string{"room2"},
 		},
 		{
-			name: "Дима", photo: "dima", search: all,
+			name: "Дима", photo: "dima",
 			about: about(entity.Male, 24, entity.Any, "Повар, работаю вечерами, дома бываю мало. Спокойный, без шумных компаний."),
 		},
 		{
-			name: "Катя", photo: "kate", search: all,
+			name: "Катя", photo: "kate",
 			about: about(entity.Female, 23, entity.Female, "Учусь в магистратуре, ищу спокойную соседку. Мужчины меня не увидят."),
 			home:  &entity.Home{Kind: "flat", Station: "Сокол", Rent: 45000},
 		},
 		{
 			name: "Олег", photo: "oleg", message: "Привет! Ищу соседа, чтобы снять двушку вместе.",
-			about:  about(entity.Male, 31, entity.Any, "Музыкант, играю в наушниках. Не курю."),
-			search: entity.Search{LookFor: entity.LookForAll, Okrugs: []string{"ЮАО"}, PriceMin: n(25000), PriceMax: n(45000)},
+			about: about(entity.Male, 31, entity.Any, "Музыкант, играю в наушниках. Не курю."),
+			wish:  entity.Wish{Okrugs: []string{"ЮАО"}, PriceMin: n(25000), PriceMax: n(45000)},
 		},
 	}
 }
@@ -153,7 +152,7 @@ func seed(ctx context.Context, users *usersrepo.Repo, store *photostore.Dir, tgI
 		users.SavePhoto(ctx, u.ID, key),
 		users.SaveAbout(ctx, u.ID, m.about),
 		users.SaveLife(ctx, u.ID, m.life),
-		users.SaveSearch(ctx, u.ID, m.search),
+		users.SaveWish(ctx, u.ID, m.wish),
 	}
 	for _, err := range steps {
 		if err != nil {

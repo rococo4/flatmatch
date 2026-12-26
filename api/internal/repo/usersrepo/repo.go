@@ -18,9 +18,12 @@ const userColumns = `
 	coalesce(u.gender, ''), coalesce(u.age, 0), u.mate, coalesce(u.about, ''),
 	coalesce(u.smoking, ''), coalesce(u.pets, ''), coalesce(u.cleaning, ''),
 	coalesce(u.guests, ''), coalesce(u.expenses, ''),
-	u.look_for, u.okrugs, u.price_min, u.price_max,
+	u.okrugs, u.price_min, u.price_max,
+	u.look_for, u.filter_okrugs, u.filter_price_min, u.filter_price_max,
 	u.joined_at IS NOT NULL, u.shown, u.banned,
 	h.kind, h.station, h.residents, h.photo_keys, h.area, h.free_from, h.rent, h.bills, h.deposit`
+
+const cost = `h.rent + coalesce(h.bills, 0)`
 
 const suits = `u.id <> $1 AND u.mate IN ('any', $2) AND $3 IN ('any', u.gender)`
 
@@ -89,9 +92,13 @@ func (r *Repo) SaveLife(ctx context.Context, id uuid.UUID, l entity.Life) error 
 		l.Smoking, l.Pets, l.Cleaning, l.Guests, l.Expenses)
 }
 
-func (r *Repo) SaveSearch(ctx context.Context, id uuid.UUID, s entity.Search) error {
-	return r.update(ctx, id, `look_for = $2, okrugs = $3, price_min = $4, price_max = $5`,
-		s.LookFor, notNil(s.Okrugs), s.PriceMin, s.PriceMax)
+func (r *Repo) SaveWish(ctx context.Context, id uuid.UUID, w entity.Wish) error {
+	return r.update(ctx, id, `okrugs = $2, price_min = $3, price_max = $4`, notNil(w.Okrugs), w.PriceMin, w.PriceMax)
+}
+
+func (r *Repo) SaveFilters(ctx context.Context, id uuid.UUID, f entity.Filters) error {
+	return r.update(ctx, id, `look_for = $2, filter_okrugs = $3, filter_price_min = $4, filter_price_max = $5`,
+		f.LookFor, notNil(f.Okrugs), f.PriceMin, f.PriceMax)
 }
 
 func (r *Repo) SaveShown(ctx context.Context, id uuid.UUID, shown bool) error {
@@ -156,12 +163,15 @@ func (r *Repo) Feed(ctx context.Context, v entity.User, q entity.FeedQuery) ([]e
 		`($4 = 'all' OR ($4 = 'home') = (h.user_id IS NOT NULL))`,
 		`($5::text[] = '{}' OR CASE WHEN h.user_id IS NULL
 			THEN u.okrugs = '{}' OR u.okrugs && $5 ELSE h.station = ANY($6::text[]) END)`,
-		`($7::int IS NULL OR coalesce(h.rent + coalesce(h.bills, 0), u.price_max, $7) >= $7)`,
-		`($8::int IS NULL OR coalesce(h.rent + coalesce(h.bills, 0), u.price_min, 0) <= $8)`,
+		`($7::int IS NULL OR coalesce(` + cost + `, u.price_max, $7) >= $7)`,
+		`($8::int IS NULL OR coalesce(` + cost + `, u.price_min, 0) <= $8)`,
 	}
 	const rank = `CASE
-		WHEN h.user_id IS NOT NULL THEN CASE WHEN $9::int IS NULL THEN 2 ELSE 0 END
-		WHEN $9::int IS NULL THEN 1
+		WHEN $9::int IS NULL THEN CASE
+			WHEN ($13::text[] = '{}' OR h.station = ANY($14::text[]))
+				AND ` + cost + ` BETWEEN coalesce($15::int, 0) AND coalesce($16::int, ` + cost + `) THEN 2
+			ELSE 1 END
+		WHEN h.user_id IS NOT NULL THEN 0
 		WHEN (u.okrugs = '{}' OR u.okrugs && $10::text[])
 			AND $9 BETWEEN coalesce(u.price_min, 0) AND coalesce(u.price_max, $9) THEN 2
 		ELSE 1 END`
@@ -172,8 +182,9 @@ func (r *Repo) Feed(ctx context.Context, v entity.User, q entity.FeedQuery) ([]e
 		ORDER BY `+rank+` DESC, greatest(u.joined_at, h.created_at) DESC, u.id
 		LIMIT $11`,
 		v.ID, v.About.Gender, v.About.Mate,
-		v.Search.LookFor, notNil(v.Search.Okrugs), notNil(q.Stations), v.Search.PriceMin, v.Search.PriceMax,
-		myCost, notNil(q.Okrugs), q.Limit, q.Skipped)
+		v.Filters.LookFor, notNil(v.Filters.Okrugs), notNil(q.FilterStations), v.Filters.PriceMin, v.Filters.PriceMax,
+		myCost, notNil(q.HomeOkrugs), q.Limit, q.Skipped,
+		notNil(v.Wish.Okrugs), notNil(q.WishStations), v.Wish.PriceMin, v.Wish.PriceMax)
 	if err != nil {
 		return nil, fmt.Errorf("read the feed: %w", err)
 	}
@@ -190,7 +201,8 @@ func scanUser(row pgx.Row) (entity.User, error) {
 	err := row.Scan(&u.ID, &u.TelegramID, &u.Name, &u.Username, &u.PhotoKey,
 		&u.About.Gender, &u.About.Age, &u.About.Mate, &u.About.Text,
 		&u.Life.Smoking, &u.Life.Pets, &u.Life.Cleaning, &u.Life.Guests, &u.Life.Expenses,
-		&u.Search.LookFor, &u.Search.Okrugs, &u.Search.PriceMin, &u.Search.PriceMax,
+		&u.Wish.Okrugs, &u.Wish.PriceMin, &u.Wish.PriceMax,
+		&u.Filters.LookFor, &u.Filters.Okrugs, &u.Filters.PriceMin, &u.Filters.PriceMax,
 		&u.Joined, &u.Shown, &u.Banned,
 		&kind, &station, &residents, &h.PhotoKeys, &h.Area, &h.FreeFrom, &rent, &h.Bills, &h.Deposit)
 	if err != nil {

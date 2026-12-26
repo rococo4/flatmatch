@@ -177,9 +177,9 @@ func (s *Service) Responses(ctx context.Context, me entity.User) ([]Card, error)
 }
 
 func (s *Service) feed(ctx context.Context, me entity.User, q entity.FeedQuery) ([]entity.User, error) {
-	q.Stations = stations.In(me.Search.Okrugs)
+	q.FilterStations, q.WishStations = stations.In(me.Filters.Okrugs), stations.In(me.Wish.Okrugs)
 	if me.Home != nil {
-		q.Okrugs = stations.Okrugs(me.Home.Station)
+		q.HomeOkrugs = stations.Okrugs(me.Home.Station)
 	}
 	return s.users.Feed(ctx, me, q)
 }

@@ -21,6 +21,14 @@ export const Pencil = () => (
 export const FilterIcon = () => (
   <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M1 2 H17 M4 7 H14 M7 12 H11" {...stroke} strokeWidth="2" /></svg>
 );
+export const LinkIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+    <path d="M9 13 L13 9 M10 6.5 L12.3 4.2 a3.9 3.9 0 0 1 5.5 5.5 L15.5 12 M12 15.5 L9.7 17.8 a3.9 3.9 0 0 1 -5.5 -5.5 L6.5 10" {...stroke} strokeWidth="1.9" />
+  </svg>
+);
+export const SendIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M19 3 L2.8 9.2 L9.3 12.7 L12.8 19.2 Z M19 3 L9.3 12.7" {...stroke} strokeWidth="1.9" /></svg>
+);
 const Cross = () => (
   <svg width="22" height="22" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2 L10 10 M10 2 L2 10" {...stroke} strokeWidth="2" /></svg>
 );

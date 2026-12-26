@@ -29,11 +29,13 @@
 		root * /srv
 
 		# Vite fingerprints filenames under /assets, so those may be cached
-		# indefinitely. index.html must not be, or a deploy would keep serving
-		# the previous build's script tags.
+		# indefinitely. Everything else, first of all the page itself at /, must
+		# be checked every time, or a deploy would keep serving the previous
+		# build's script tags.
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
-		header /index.html Cache-Control "no-cache"
+		@rest not path /assets/*
+		header @rest Cache-Control "no-cache"
 
 		# Single-page app: unknown paths are routes, not missing files.
 		try_files {path} /index.html

@@ -22,7 +22,8 @@ type Users interface {
 	SaveAbout(ctx context.Context, id uuid.UUID, a entity.About) error
 	SavePhoto(ctx context.Context, id uuid.UUID, key string) error
 	SaveLife(ctx context.Context, id uuid.UUID, l entity.Life) error
-	SaveSearch(ctx context.Context, id uuid.UUID, s entity.Search) error
+	SaveWish(ctx context.Context, id uuid.UUID, w entity.Wish) error
+	SaveFilters(ctx context.Context, id uuid.UUID, f entity.Filters) error
 	SaveShown(ctx context.Context, id uuid.UUID, shown bool) error
 	SaveSource(ctx context.Context, id uuid.UUID, source string) error
 	SaveHome(ctx context.Context, id uuid.UUID, h entity.Home) error
@@ -113,11 +114,21 @@ func (s *Service) SaveLife(ctx context.Context, u entity.User, l entity.Life) (e
 	return s.users.ByID(ctx, u.ID)
 }
 
-func (s *Service) SaveSearch(ctx context.Context, u entity.User, search entity.Search) (entity.User, error) {
-	if err := search.Validate(); err != nil {
+func (s *Service) SaveWish(ctx context.Context, u entity.User, w entity.Wish) (entity.User, error) {
+	if err := w.Validate(); err != nil {
 		return entity.User{}, err
 	}
-	if err := s.users.SaveSearch(ctx, u.ID, search); err != nil {
+	if err := s.users.SaveWish(ctx, u.ID, w); err != nil {
+		return entity.User{}, err
+	}
+	return s.users.ByID(ctx, u.ID)
+}
+
+func (s *Service) SaveFilters(ctx context.Context, u entity.User, f entity.Filters) (entity.User, error) {
+	if err := f.Validate(); err != nil {
+		return entity.User{}, err
+	}
+	if err := s.users.SaveFilters(ctx, u.ID, f); err != nil {
 		return entity.User{}, err
 	}
 	return s.users.ByID(ctx, u.ID)

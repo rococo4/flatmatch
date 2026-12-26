@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { api, ApiError, type About, type Card, type Feed, type Home, type Life, type Me, type Person, type Search, type Station } from './api';
+import { api, ApiError, type About, type Card, type Feed, type Filters, type Home, type Life, type Me, type Person, type Station, type Wish } from './api';
 import { errorText, unanswered } from './format';
 import { AboutScreen } from './screens/AboutScreen';
 import { FiltersScreen } from './screens/FiltersScreen';
@@ -11,6 +11,7 @@ import { MatchScreen } from './screens/MatchScreen';
 import { PersonScreen } from './screens/PersonScreen';
 import { RespondScreen } from './screens/RespondScreen';
 import { FeedTab, ProfileTab, RepliesTab } from './screens/tabs';
+import { WishScreen } from './screens/WishScreen';
 import { allowMessages, confirm, startParam } from './telegram';
 import { Avatar, DevNav, Empty, Toast } from './ui';
 
@@ -18,7 +19,7 @@ type Tab = 'people' | 'replies' | 'me';
 
 /** Экран поверх вкладок. Они складываются стопкой, «Назад» снимает верхний. */
 type View =
-  | { name: 'about' | 'filters' | 'life' | 'myHome' }
+  | { name: 'about' | 'wish' | 'filters' | 'life' | 'myHome' }
   | { name: 'theirHome' | 'respondLife' | 'respond'; person: Person }
   | { name: 'person' | 'match' | 'matchLife'; card: Card };
 
@@ -93,6 +94,8 @@ function Main({ me, setMe, stations }: Common) {
 
   const open = useCallback((view: View) => setViews((v) => [...v, view]), []);
   const back = useCallback(() => setViews((v) => v.slice(0, -1)), []);
+  /** Закрывает экран после сохранения, если человек сам не ушёл с него раньше ответа. */
+  const close = (name: View['name']) => setViews((v) => (v.at(-1)?.name === name ? v.slice(0, -1) : v));
   const home = useCallback((to?: Tab) => { setViews([]); if (to) setTab(to); }, []);
   const hideToast = useCallback(() => setToast(''), []);
   const copied = () => setToast('Ссылка скопирована');
@@ -108,7 +111,7 @@ function Main({ me, setMe, stations }: Common) {
       const next = await api.feed();
       setFeed({ ...next, people: next.people.filter((p) => !seen.current.has(p.id)) });
     } catch (error) {
-      setFeed({ people: [], skipped: false });
+      setFeed((f) => f ?? { people: [], skipped: false });
       setToast(errorText(error));
     }
   }, []);
@@ -217,14 +220,21 @@ function Main({ me, setMe, stations }: Common) {
 
   /* Своё */
 
-  const saveSearch = async (search: Search) => {
-    setMe(await api.saveSearch(search));
+  const saveWish = async (wish: Wish) => { setMe(await api.saveWish(wish)); close('wish'); void loadFeed(); };
+  const saveFilters = async (filters: Filters) => {
+    setMe(await api.saveFilters(filters));
     setFeed(null);
     home('people');
     await loadFeed();
   };
   const saveLife = async (life: Life) => setMe(await api.saveLife(life));
-  const saveHome = async (value: Home) => { setMe(await api.saveHome(value)); back(); setToast(me.home ? 'Сохранено' : 'Жильё в профиле'); };
+  const saveHome = async (value: Home) => {
+    setMe(await api.saveHome(value));
+    close('myHome');
+    setToast(me.home ? 'Сохранено' : 'Жильё в профиле');
+    void loadFeed();
+  };
+  const deleteHome = async () => { setMe(await api.deleteHome()); close('myHome'); void loadFeed(); };
   const saveShown = async (shown: boolean) => {
     try {
       setMe(await api.saveShown(shown));
@@ -238,20 +248,21 @@ function Main({ me, setMe, stations }: Common) {
     switch (view.name) {
       case 'about':
         return <AboutScreen me={me} draft={draft} onDraft={setDraft} back={back} onPhoto={async (file) => setMe(await api.savePhoto(file))}
-          onDone={async () => { setMe(await api.saveAbout(draft)); back(); void loadFeed(); }} />;
+          onDone={async () => { setMe(await api.saveAbout(draft)); close('about'); void loadFeed(); }} />;
       case 'filters':
-        return <FiltersScreen search={me.search} onSave={saveSearch} back={back} />;
+        return <FiltersScreen filters={me.filters} onSave={saveFilters} back={back} />;
+      case 'wish':
+        return <WishScreen wish={me.wish} onSave={saveWish} back={back} />;
       case 'life':
-        return <LifeScreen life={me.life} done="Сохранить" back={back} onSave={async (life) => { await saveLife(life); back(); }} />;
+        return <LifeScreen life={me.life} done="Сохранить" back={back} onSave={async (life) => { await saveLife(life); close('life'); }} />;
       case 'myHome':
-        return <HomeScreen home={me.home} stations={stations} onSave={saveHome} back={back}
-          onDelete={async () => { setMe(await api.deleteHome()); back(); }} />;
+        return <HomeScreen home={me.home} stations={stations} onSave={saveHome} onDelete={deleteHome} back={back} />;
       case 'theirHome': {
         const known = cards.some((c) => c.person.id === view.person.id);
         return <HomeView person={view.person} back={back} onRespond={known ? undefined : () => respond(view.person)} />;
       }
       case 'respondLife': {
-        const next = () => setViews((v) => [...v.slice(0, -1), { name: 'respond', person: view.person }]);
+        const next = () => setViews((v) => (v.at(-1)?.name === 'respondLife' ? [...v.slice(0, -1), { name: 'respond', person: view.person }] : v));
         return <LifeScreen life={me.life} onlyMissing done="Дальше" back={back} onSkip={next} onSave={async (life) => { await saveLife(life); next(); }} />;
       }
       case 'respond':
@@ -265,7 +276,7 @@ function Main({ me, setMe, stations }: Common) {
         return <MatchScreen me={me} card={view.card} back={back} onFillLife={() => open({ name: 'matchLife', card: view.card })}
           onOpenPerson={() => open({ name: 'person', card: view.card })} onDelete={() => void deleteMatch(view.card.person)} />;
       case 'matchLife':
-        return <LifeScreen life={me.life} onlyMissing done="Готово" back={back} onSkip={back} onSave={async (life) => { await saveLife(life); back(); }} />;
+        return <LifeScreen life={me.life} onlyMissing done="Готово" back={back} onSkip={back} onSave={async (life) => { await saveLife(life); close('matchLife'); }} />;
     }
   })();
 
@@ -283,7 +294,7 @@ function Main({ me, setMe, stations }: Common) {
                 onNext={() => next(current!.id)} onAgain={feed.skipped ? showSkipped : undefined}
                 onRespond={() => respond(current!)} onHome={() => open({ name: 'theirHome', person: current! })} />)}
           {tab === 'replies' && <RepliesTab cards={cards} onOpen={(card) => void openPerson(card.person.id)} />}
-          {tab === 'me' && <ProfileTab me={me} onAbout={() => { setDraft(aboutOf(me)); open({ name: 'about' }); }} onFilters={() => open({ name: 'filters' })}
+          {tab === 'me' && <ProfileTab me={me} onAbout={() => { setDraft(aboutOf(me)); open({ name: 'about' }); }} onWish={() => open({ name: 'wish' })}
             onLife={() => open({ name: 'life' })} onHome={() => open({ name: 'myHome' })} onShown={(shown) => void saveShown(shown)} onCopied={copied} />}
           <Tabs tab={tab} incoming={incoming} photo={me.photo} onChange={(next) => { setTab(next); if (next === 'replies') void loadCards(); }} />
         </div>

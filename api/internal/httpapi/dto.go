@@ -32,28 +32,28 @@ type homeDTO struct {
 
 type meDTO struct {
 	entity.About
-	Name   string        `json:"name"`
-	Photo  string        `json:"photo"`
-	Life   entity.Life   `json:"life"`
-	Search entity.Search `json:"search"`
-	Home   *homeDTO      `json:"home"`
-	Joined bool          `json:"joined"`
-	Shown  bool          `json:"shown"`
-	Share  string        `json:"share"`
+	Name    string         `json:"name"`
+	Photo   string         `json:"photo"`
+	Life    entity.Life    `json:"life"`
+	Wish    entity.Wish    `json:"wish"`
+	Filters entity.Filters `json:"filters"`
+	Search  entity.Filters `json:"search"`
+	Home    *homeDTO       `json:"home"`
+	Joined  bool           `json:"joined"`
+	Shown   bool           `json:"shown"`
+	Share   string         `json:"share"`
 }
 
 type personDTO struct {
-	ID       uuid.UUID `json:"id"`
-	Name     string    `json:"name"`
-	NameDat  string    `json:"name_dat"`
-	Female   bool      `json:"female"`
-	Age      int       `json:"age"`
-	Photo    string    `json:"photo"`
-	About    string    `json:"about"`
-	Okrugs   []string  `json:"okrugs"`
-	PriceMin *int      `json:"price_min"`
-	PriceMax *int      `json:"price_max"`
-	Home     *homeDTO  `json:"home"`
+	ID      uuid.UUID `json:"id"`
+	Name    string    `json:"name"`
+	NameDat string    `json:"name_dat"`
+	Female  bool      `json:"female"`
+	Age     int       `json:"age"`
+	Photo   string    `json:"photo"`
+	About   string    `json:"about"`
+	Home    *homeDTO  `json:"home"`
+	entity.Wish
 }
 
 type cardDTO struct {
@@ -67,7 +67,7 @@ type cardDTO struct {
 
 func (a API) newMe(u entity.User) meDTO {
 	return meDTO{
-		About: u.About, Name: u.Name, Photo: photostore.URL(u.PhotoKey), Life: u.Life, Search: u.Search,
+		About: u.About, Name: u.Name, Photo: photostore.URL(u.PhotoKey), Life: u.Life, Wish: u.Wish, Filters: u.Filters, Search: u.Filters,
 		Home: newHome(u.Home), Joined: u.Joined, Shown: u.Shown,
 		Share: "https://t.me/" + a.BotUsername + "?startapp=s_" + u.ID.String(),
 	}
@@ -78,8 +78,7 @@ func newPerson(u entity.User) personDTO {
 	return personDTO{
 		ID: u.ID, Name: u.Name, NameDat: ru.Decline(u.Name, female).Dat, Female: female,
 		Age: u.About.Age, Photo: photostore.URL(u.PhotoKey), About: u.About.Text,
-		Okrugs: u.Search.Okrugs, PriceMin: u.Search.PriceMin, PriceMax: u.Search.PriceMax,
-		Home: newHome(u.Home),
+		Wish: u.Wish, Home: newHome(u.Home),
 	}
 }
 

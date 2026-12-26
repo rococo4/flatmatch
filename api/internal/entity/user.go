@@ -35,10 +35,11 @@ type User struct {
 	Name       string
 	PhotoKey   string
 
-	About  About
-	Life   Life
-	Search Search
-	Home   *Home
+	About   About
+	Life    Life
+	Wish    Wish
+	Filters Filters
+	Home    *Home
 
 	Joined bool
 	Shown  bool
@@ -60,11 +61,15 @@ type Life struct {
 	Expenses string `json:"expenses"`
 }
 
-type Search struct {
-	LookFor  string   `json:"look_for"`
+type Wish struct {
 	Okrugs   []string `json:"okrugs"`
 	PriceMin *int     `json:"price_min"`
 	PriceMax *int     `json:"price_max"`
+}
+
+type Filters struct {
+	LookFor string `json:"look_for"`
+	Wish
 }
 
 type Home struct {
@@ -80,10 +85,11 @@ type Home struct {
 }
 
 type FeedQuery struct {
-	Stations []string
-	Okrugs   []string
-	Skipped  bool
-	Limit    int
+	FilterStations []string
+	WishStations   []string
+	HomeOkrugs     []string
+	Skipped        bool
+	Limit          int
 }
 
 var Okrugs = []string{"ЦАО", "САО", "СВАО", "ВАО", "ЮВАО", "ЮАО", "ЮЗАО", "ЗАО", "СЗАО", "ЗелАО", "НАО", "ТАО"}
@@ -107,14 +113,12 @@ func (l Life) Validate() error {
 	})
 }
 
-func (s Search) Validate() error {
-	unknown := func(o string) bool { return !slices.Contains(Okrugs, o) }
-	return invalid(map[string]bool{
-		"look_for":  s.LookFor != LookForAll && s.LookFor != LookForHome && s.LookFor != LookForPeople,
-		"okrugs":    slices.ContainsFunc(s.Okrugs, unknown),
-		"price_min": s.PriceMin != nil && !price(*s.PriceMin, 0),
-		"price_max": s.PriceMax != nil && (!price(*s.PriceMax, 1) || s.PriceMin != nil && *s.PriceMin > *s.PriceMax),
-	})
+func (w Wish) Validate() error { return invalid(w.wrong()) }
+
+func (f Filters) Validate() error {
+	wrong := f.wrong()
+	wrong["look_for"] = f.LookFor != LookForAll && f.LookFor != LookForHome && f.LookFor != LookForPeople
+	return invalid(wrong)
 }
 
 func (h Home) Validate() error {
@@ -134,6 +138,15 @@ func (h Home) Cost() int {
 		return h.Rent
 	}
 	return h.Rent + *h.Bills
+}
+
+func (w Wish) wrong() map[string]bool {
+	unknown := func(o string) bool { return !slices.Contains(Okrugs, o) }
+	return map[string]bool{
+		"okrugs":    slices.ContainsFunc(w.Okrugs, unknown),
+		"price_min": w.PriceMin != nil && !price(*w.PriceMin, 0),
+		"price_max": w.PriceMax != nil && (!price(*w.PriceMax, 1) || w.PriceMin != nil && *w.PriceMin > *w.PriceMax),
+	}
 }
 
 func answer(v string, options ...string) bool { return v == "" || slices.Contains(options, v) }

@@ -1,15 +1,15 @@
 import { useState } from 'react';
 
-import type { LookFor, Search } from '../api';
-import { errorText, NO_FILTERS } from '../format';
-import { Action, NumberField, Screen, Section, Title, Toggle } from '../ui';
+import type { Filters, LookFor } from '../api';
+import { errorText, NO_FILTERS, tidy } from '../format';
+import { Action, Screen, Section, Title, Toggle } from '../ui';
+import { WishFields } from './WishFields';
 
-const OKRUGS = ['ЦАО', 'САО', 'СВАО', 'ВАО', 'ЮВАО', 'ЮАО', 'ЮЗАО', 'ЗАО', 'СЗАО', 'ЗелАО', 'НАО', 'ТАО'];
-
-export function FiltersScreen({ search, onSave, back }: { search: Search; onSave: (search: Search) => Promise<void>; back: () => void }) {
-  const [draft, setDraft] = useState(search);
+/** Кого показывать в ленте. Карточку самого человека не меняет. */
+export function FiltersScreen({ filters, onSave, back }: { filters: Filters; onSave: (filters: Filters) => Promise<void>; back: () => void }) {
+  const [draft, setDraft] = useState(filters);
   const [problem, setProblem] = useState('');
-  const set = (patch: Partial<Search>) => setDraft((d) => ({ ...d, ...patch }));
+  const set = (patch: Partial<Filters>) => setDraft((d) => ({ ...d, ...patch }));
 
   // Две галочки складываются в одно значение; снять обе нельзя — показывать было бы некого.
   const homes = draft.look_for !== 'people';
@@ -17,12 +17,9 @@ export function FiltersScreen({ search, onSave, back }: { search: Search; onSave
   const look = (h: boolean, p: boolean): LookFor => (h === p ? 'all' : h ? 'home' : 'people');
 
   const save = async () => {
-    // Перепутал местами — поменяем за него.
-    const { price_min: min, price_max: max } = draft;
-    const swapped = min !== null && max !== null && min > max;
     setProblem('');
     try {
-      await onSave({ ...draft, price_min: (swapped ? max : min) || null, price_max: (swapped ? min : max) || null });
+      await onSave(tidy(draft));
     } catch (error) {
       setProblem(errorText(error));
     }
@@ -36,28 +33,12 @@ export function FiltersScreen({ search, onSave, back }: { search: Search; onSave
         <Action onClick={save}>Показать</Action>
       </div>
     </>}>
-      <Title sub="Всё по желанию. Округ и цену покажем и в твоей карточке">Фильтры</Title>
+      <Title>Фильтры</Title>
       <Section head="Кого показывать">
         <Toggle look="check" title="Есть жильё" on={homes} onChange={(on) => set({ look_for: look(on, on ? people : true) })} />
         <Toggle look="check" title="Ищут жильё" on={people} onChange={(on) => set({ look_for: look(on ? homes : true, on) })} />
       </Section>
-      <Section head="Округ" foot={draft.okrugs.length ? `Ищем: ${draft.okrugs.join(', ')}` : 'Не выбрано, ищем по всей Москве'}>
-        <div className="chips">
-          {OKRUGS.map((o) => {
-            const on = draft.okrugs.includes(o);
-            return (
-              <button key={o} type="button" aria-pressed={on}
-                onClick={() => set({ okrugs: OKRUGS.filter((x) => (x === o ? !on : draft.okrugs.includes(x))) })}>{o}</button>
-            );
-          })}
-        </div>
-      </Section>
-      <Section head="Цена в месяц, ₽" foot="С человека, вместе со счетами">
-        <div className="range">
-          <NumberField title="От" money value={draft.price_min} onChange={(price_min) => set({ price_min })} placeholder="любая" />
-          <NumberField title="До" money value={draft.price_max} onChange={(price_max) => set({ price_max })} placeholder="любая" />
-        </div>
-      </Section>
+      <WishFields value={draft} onChange={set} anywhere="Не выбрано, показываем всю Москву" />
     </Screen>
   );
 }

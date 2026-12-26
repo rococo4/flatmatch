@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -169,10 +171,10 @@ func TestShowSkippedAgain(t *testing.T) {
 	ilya.ok("POST", "/people/"+anya.id+"/pass", nil)
 	same(t, "somebody new is left", ilya.feed(), []string{"Марк"})
 	ilya.ok("POST", "/people/"+mark.id+"/pass", nil)
-	ilya.ok("PUT", "/me/search", obj{"look_for": "home"})
+	ilya.ok("PUT", "/me/filters", obj{"look_for": "home"})
 	same(t, "the skipped do not fit the filters", ilya.feed(), []string{})
 
-	ilya.ok("PUT", "/me/search", obj{"look_for": "all"})
+	ilya.ok("PUT", "/me/filters", obj{"look_for": "all"})
 	mark.respond(ilya, "")
 	ilya.ok("DELETE", "/people/"+mark.id+"/response", nil)
 	ilya.ok("DELETE", "/feed/skipped", nil)
@@ -184,12 +186,12 @@ func TestFilters(t *testing.T) {
 	ilya := a.joined(1, "Илья", nil)
 	a.joined(2, "Аня", nil).ok("PUT", "/me/home", room(nil))
 	a.joined(3, "Олег", nil).ok("PUT", "/me/home", room(obj{"station": "Киевская", "rent": 50000, "bills": nil}))
-	a.joined(4, "Лера", nil).ok("PUT", "/me/search", obj{"look_for": "all", "okrugs": []string{"ВАО"}, "price_max": 30000})
+	a.joined(4, "Лера", nil).ok("PUT", "/me/wish", obj{"okrugs": []string{"ВАО"}, "price_max": 30000})
 	a.joined(5, "Дима", nil)
 
 	for name, c := range map[string]struct {
-		search obj
-		want   []string
+		filters obj
+		want    []string
 	}{
 		"everyone":          {obj{"look_for": "all"}, []string{"Олег", "Аня", "Дима", "Лера"}},
 		"homes":             {obj{"look_for": "home"}, []string{"Олег", "Аня"}},
@@ -203,27 +205,80 @@ func TestFilters(t *testing.T) {
 		"30 000 to 35 000":  {obj{"look_for": "home", "price_min": 30000, "price_max": 35000}, []string{"Аня"}},
 		"nobody matches it": {obj{"look_for": "home", "okrugs": []string{"ТАО"}}, []string{}},
 	} {
-		ilya.ok("PUT", "/me/search", c.search)
+		ilya.ok("PUT", "/me/filters", c.filters)
 		same(t, name, ilya.feed(), c.want)
 	}
 
-	ilya.fails(http.StatusBadRequest, "PUT", "/me/search", obj{"look_for": "cats", "okrugs": []string{"Бронкс"}}, "look_for", "okrugs")
-	ilya.fails(http.StatusBadRequest, "PUT", "/me/search", obj{"look_for": "all", "price_min": 5, "price_max": 4}, "price_max")
-	ilya.fails(http.StatusBadRequest, "PUT", "/me/search", obj{"look_for": "all", "price_min": -1}, "price_min")
+	ilya.fails(http.StatusBadRequest, "PUT", "/me/filters", obj{"look_for": "cats", "okrugs": []string{"Бронкс"}}, "look_for", "okrugs")
+	ilya.fails(http.StatusBadRequest, "PUT", "/me/filters", obj{"look_for": "all", "price_min": 5, "price_max": 4}, "price_max")
+	ilya.fails(http.StatusBadRequest, "PUT", "/me/filters", obj{"look_for": "all", "price_min": -1}, "price_min")
 }
 
 func TestFeedStartsWithThoseWhoNeedYou(t *testing.T) {
 	a := newApp(t)
 	anya := a.joined(1, "Аня", nil)
 	anya.ok("PUT", "/me/home", room(nil))
-	search := func(tgID int64, name string, okrug string, max int) {
-		a.joined(tgID, name, nil).ok("PUT", "/me/search", obj{"look_for": "all", "okrugs": []string{okrug}, "price_max": max})
+	seeker := func(tgID int64, name string, okrug string, max int) {
+		a.joined(tgID, name, nil).ok("PUT", "/me/wish", obj{"okrugs": []string{okrug}, "price_max": max})
 	}
-	search(2, "Подходит", "ЦАО", 40000)
-	search(3, "Дорого", "ЦАО", 20000)
-	search(4, "Далеко", "ТАО", 40000)
+	seeker(2, "Подходит", "ЦАО", 40000)
+	seeker(3, "Дорого", "ЦАО", 20000)
+	seeker(4, "Далеко", "ТАО", 40000)
 	a.joined(5, "Сосед с жильём", nil).ok("PUT", "/me/home", room(nil))
 	same(t, "the feed of a host", anya.feed(), []string{"Подходит", "Далеко", "Дорого", "Сосед с жильём"})
+}
+
+func TestFeedStartsWithHomesYouWant(t *testing.T) {
+	a := newApp(t)
+	ilya := a.joined(1, "Илья", nil)
+	host := func(tgID int64, name, station string, rent int) {
+		a.joined(tgID, name, nil).ok("PUT", "/me/home", room(obj{"station": station, "rent": rent, "bills": nil}))
+	}
+	host(2, "Подходит", "Бауманская", 30000)
+	host(3, "Дорого", "Бауманская", 90000)
+	host(4, "Далеко", "Сокол", 30000)
+	host(5, "Дёшево", "Бауманская", 10000)
+	a.joined(6, "Ищет", nil)
+	same(t, "no wish", ilya.feed(), []string{"Дёшево", "Далеко", "Дорого", "Подходит", "Ищет"})
+
+	ilya.ok("PUT", "/me/wish", obj{"okrugs": []string{"ЦАО"}, "price_min": 20000, "price_max": 40000})
+	same(t, "a wish moves people but hides nobody", ilya.feed(), []string{"Подходит", "Ищет", "Дёшево", "Далеко", "Дорого"})
+}
+
+func TestWishAndFiltersAreApart(t *testing.T) {
+	a := newApp(t)
+	ilya, anya := a.joined(1, "Илья", nil), a.joined(2, "Аня", nil)
+	type search struct {
+		LookFor  string   `json:"look_for"`
+		Okrugs   []string `json:"okrugs"`
+		PriceMin int      `json:"price_min"`
+		PriceMax int      `json:"price_max"`
+	}
+	check := func(wish, filters search) {
+		t.Helper()
+		var me struct{ Wish, Filters search }
+		var card struct{ Person search }
+		_, mine := ilya.call("GET", "/me", nil)
+		_, seen := anya.call("GET", "/people/"+ilya.id, nil)
+		if err := errors.Join(json.Unmarshal(mine, &me), json.Unmarshal(seen, &card)); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(me.Wish, wish) || !reflect.DeepEqual(me.Filters, filters) {
+			t.Errorf("wish = %+v, filters = %+v", me.Wish, me.Filters)
+		}
+		if !reflect.DeepEqual(card.Person, wish) {
+			t.Errorf("the card shows %+v, want %+v", card.Person, wish)
+		}
+	}
+
+	wish := search{Okrugs: []string{"ВАО"}, PriceMin: 20000, PriceMax: 30000}
+	ilya.ok("PUT", "/me/wish", obj{"okrugs": wish.Okrugs, "price_min": wish.PriceMin, "price_max": wish.PriceMax})
+	check(wish, search{LookFor: "all", Okrugs: []string{}})
+	filters := search{LookFor: "home", Okrugs: []string{"ЦАО"}, PriceMin: 40000, PriceMax: 50000}
+	ilya.ok("PUT", "/me/filters", obj{"look_for": filters.LookFor, "okrugs": filters.Okrugs, "price_min": filters.PriceMin, "price_max": filters.PriceMax})
+	check(wish, filters)
+
+	ilya.fails(http.StatusBadRequest, "PUT", "/me/wish", obj{"okrugs": []string{"Бронкс"}, "price_min": 5, "price_max": 4}, "okrugs", "price_max")
 }
 
 func TestResponseBecomesAMatch(t *testing.T) {
@@ -404,7 +459,7 @@ func TestHome(t *testing.T) {
 		t.Errorf("home after the delete = %v", me["home"])
 	}
 	anya.ok("DELETE", "/me/home", nil)
-	ilya.ok("PUT", "/me/search", obj{"look_for": "home"})
+	ilya.ok("PUT", "/me/filters", obj{"look_for": "home"})
 	same(t, "no homes left", ilya.feed(), []string{})
 }
 

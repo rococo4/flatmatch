@@ -7,7 +7,10 @@ export type State = 'none' | 'incoming' | 'waiting' | 'match';
 export interface About { gender: Gender | ''; age: number; mate: 'any' | Gender; about: string }
 /** Быт. Пустая строка — не ответил. */
 export interface Life { smoking: string; pets: string; cleaning: string; guests: string; expenses: string }
-export interface Search { look_for: LookFor; okrugs: string[]; price_min: number | null; price_max: number | null }
+/** Какое жильё ищет: видно в карточке. */
+export interface Wish { okrugs: string[]; price_min: number | null; price_max: number | null }
+/** Кого показывать в ленте: видно только самому. */
+export interface Filters extends Wish { look_for: LookFor }
 export interface Photo { key: string; url: string }
 export interface Home {
   kind: 'room' | 'flat';
@@ -21,8 +24,8 @@ export interface Home {
   bills: number | null;
   deposit: number | null;
 }
-export interface Me extends About { name: string; photo: string; life: Life; search: Search; home: Home | null; joined: boolean; shown: boolean; share: string }
-export interface Person {
+export interface Me extends About { name: string; photo: string; life: Life; wish: Wish; filters: Filters; home: Home | null; joined: boolean; shown: boolean; share: string }
+export interface Person extends Wish {
   id: string;
   name: string;
   name_dat: string;
@@ -30,9 +33,6 @@ export interface Person {
   age: number;
   photo: string;
   about: string;
-  okrugs: string[];
-  price_min: number | null;
-  price_max: number | null;
   home: Home | null;
 }
 /** Человек и то, что между вами. username и life приходят только после мэтча. */
@@ -80,7 +80,8 @@ export const api = {
   saveAbout: (about: About) => call<Me>('PUT', '/me/about', about),
   savePhoto: async (file: File) => call<Me>('PUT', '/me/photo', await shrink(file)),
   saveLife: (life: Life) => call<Me>('PUT', '/me/life', life),
-  saveSearch: (search: Search) => call<Me>('PUT', '/me/search', search),
+  saveWish: (wish: Wish) => call<Me>('PUT', '/me/wish', wish),
+  saveFilters: (filters: Filters) => call<Me>('PUT', '/me/filters', filters),
   saveShown: (shown: boolean) => call<Me>('PUT', '/me/shown', { shown }),
   saveSource: (source: string) => call<void>('PUT', '/me/source', { source }),
   saveHome: (home: Home) => call<Me>('PUT', '/me/home', home),

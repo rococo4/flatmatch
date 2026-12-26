@@ -25,9 +25,14 @@ func (a API) saveLife(w http.ResponseWriter, r *http.Request) {
 	a.saved(w, r, err, func() (entity.User, error) { return a.Profile.SaveLife(r.Context(), me(r), body) })
 }
 
-func (a API) saveSearch(w http.ResponseWriter, r *http.Request) {
-	body, err := decode[entity.Search](w, r)
-	a.saved(w, r, err, func() (entity.User, error) { return a.Profile.SaveSearch(r.Context(), me(r), body) })
+func (a API) saveWish(w http.ResponseWriter, r *http.Request) {
+	body, err := decode[entity.Wish](w, r)
+	a.saved(w, r, err, func() (entity.User, error) { return a.Profile.SaveWish(r.Context(), me(r), body) })
+}
+
+func (a API) saveFilters(w http.ResponseWriter, r *http.Request) {
+	body, err := decode[entity.Filters](w, r)
+	a.saved(w, r, err, func() (entity.User, error) { return a.Profile.SaveFilters(r.Context(), me(r), body) })
 }
 
 func (a API) saveShown(w http.ResponseWriter, r *http.Request) {

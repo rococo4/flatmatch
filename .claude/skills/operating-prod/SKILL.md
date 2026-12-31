@@ -53,6 +53,24 @@ README, раздел «Деплой»; здесь — порядок дейст�
 - перезагрузка сервера, обновления и `docker system prune` задевают и соседа:
   сначала спросить.
 
+## Мониторинг
+
+Графики — в Grafana соседа, папка «Flat Match»:
+`https://grafana.parareplik.ru/d/flatmatch-product/` (продукт) и
+`/d/flatmatch-service/` (сервис). Свои у нас только данные: проект
+`flatmatch-monitoring` (`monitoring/compose.yaml`) — Prometheus на 180 дней и
+проводник к базе. Базе Grafana видит одну схему `stats` под `flatmatch_dash`.
+
+- Ставит и обновляет `monitoring/install.sh`, его зовёт `scripts/deploy.sh`.
+- В чужую папку `/opt/para-replik/monitoring/provisioning` кладём только файлы с
+  именем `flatmatch`. Если сосед её перезапишет, графики пропадут до следующей
+  выкатки или ручного `bash /opt/flatmatch/monitoring/install.sh`.
+- Grafana перезапускается, только если поменялись `datasources.yaml` или
+  `dashboards.yaml`; сами графики подхватываются за полминуты.
+- Правка графика: изменить в `monitoring/grafana/*.json`, выкатить. Править в самой
+  Grafana нельзя, она откроет только для чтения.
+- Пароль `flatmatch_dash` создаётся на сервере, лежит в `/opt/flatmatch/monitoring/.env`.
+
 ## Выкатка
 
 Единственный путь: коммит → `git push origin main` → `scripts/deploy.sh`.

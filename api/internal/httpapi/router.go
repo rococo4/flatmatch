@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"flatmatch/api/internal/entity"
+	"flatmatch/api/internal/metrics"
 	"flatmatch/api/internal/photostore"
 	"flatmatch/api/internal/service/people"
 	"flatmatch/api/internal/stations"
@@ -36,6 +37,7 @@ type People interface {
 	ShowSkipped(ctx context.Context, me entity.User) error
 	Card(ctx context.Context, me entity.User, id uuid.UUID) (people.Card, error)
 	Pass(ctx context.Context, me entity.User, id uuid.UUID) error
+	Like(ctx context.Context, me entity.User, id uuid.UUID) error
 	Respond(ctx context.Context, me entity.User, id uuid.UUID, message string) (entity.State, error)
 	Accept(ctx context.Context, me entity.User, id uuid.UUID) error
 	Remove(ctx context.Context, me entity.User, id uuid.UUID) error
@@ -64,13 +66,16 @@ type API struct {
 	Profile     Profile
 	People      People
 	Photos      http.Handler
+	Metrics     http.Handler
+	Observe     func(http.Handler) http.Handler
 }
 
 func (a API) Handler() http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, a.logRequests, middleware.Recoverer)
+	r.Use(middleware.RequestID, a.Observe, a.logRequests, middleware.Recoverer)
 
 	r.Get("/healthz", a.health)
+	r.Handle(metrics.Path, a.Metrics)
 	r.Handle(photostore.URLPrefix+"*", a.Photos)
 
 	r.Route("/api/v1", func(r chi.Router) {
@@ -95,6 +100,7 @@ func (a API) Handler() http.Handler {
 		r.Get("/responses", a.responses)
 		r.Get("/people/{id}", a.person)
 		r.Post("/people/{id}/pass", a.pass)
+		r.Post("/people/{id}/like", a.like)
 		r.Post("/people/{id}/response", a.respond)
 		r.Post("/people/{id}/accept", a.accept)
 		r.Delete("/people/{id}/response", a.remove)
@@ -119,6 +125,9 @@ func (a API) logRequests(next http.Handler) http.Handler {
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		start := time.Now()
 		next.ServeHTTP(ww, r)
+		if r.URL.Path == metrics.Path {
+			return
+		}
 		a.Log.Info("request", "request_id", middleware.GetReqID(r.Context()),
 			"method", r.Method, "path", r.URL.Path, "status", ww.Status(),
 			"duration_ms", time.Since(start).Milliseconds())

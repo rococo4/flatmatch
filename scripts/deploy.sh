@@ -60,6 +60,10 @@ ssh "$HOST" "set -e
   docker image prune -f
   docker compose ps"
 
+say "обновляю мониторинг"
+monitoring=ok
+ssh "$HOST" "bash $REMOTE_DIR/monitoring/install.sh" </dev/null || monitoring=failed
+
 lost="$before"
 for _ in 1 2 3 4 5 6; do
   sleep 5
@@ -67,4 +71,5 @@ for _ in 1 2 3 4 5 6; do
   [ -z "$lost" ] && break
 done
 [ -z "$lost" ] || die "после выкатки перестали отвечать: $(echo $lost). Маршруты соседей подключает $REMOTE_DIR/docker-compose.override.yml на сервере, его нет в git — проверь, на месте ли он"
+[ "$monitoring" = ok ] || die "приложение выкачено и работает, но мониторинг не обновился — смотри вывод выше"
 ok "выкачено, все сайты отвечают"

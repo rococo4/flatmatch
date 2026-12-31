@@ -93,6 +93,9 @@ Host flatmatch
     IdentityFile ~/.ssh/flatmatch
 ```
 
+Графики — в Grafana соседа, папка «Flat Match»: [продукт](https://grafana.parareplik.ru/d/flatmatch-product/)
+и [сервис](https://grafana.parareplik.ru/d/flatmatch-service/). Как устроено — `monitoring/`.
+
 На машине есть сосед, `parareplik.ru`: он выходит в интернет через наш Caddy, маршруты
 подключает `docker-compose.override.yml`, который лежит только на сервере. Не удалять;
 `deploy.sh` проверяет, что после выкатки все сайты по-прежнему отвечают.

@@ -1,0 +1,25 @@
+# Пароль подставляет install.sh на сервере.
+apiVersion: 1
+datasources:
+  - name: Flat Match PostgreSQL
+    uid: flatmatch-db
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: flatmatch-db:5432
+    user: flatmatch_dash
+    editable: false
+    jsonData:
+      database: flatmatch
+      sslmode: disable
+      postgresVersion: 1700
+      maxOpenConns: 4
+      maxIdleConns: 1
+    secureJsonData:
+      password: __STATS_PASSWORD__
+  - name: Flat Match Prometheus
+    uid: flatmatch-prom
+    type: prometheus
+    access: proxy
+    url: http://flatmatch-prometheus:9090
+    editable: false
+    jsonData: {timeInterval: 15s}

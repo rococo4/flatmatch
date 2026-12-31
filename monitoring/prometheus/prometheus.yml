@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 15s
+  scrape_timeout: 5s
+scrape_configs:
+  - job_name: flatmatch-api
+    static_configs:
+      - targets: ["flatmatch-api-1:8080"]

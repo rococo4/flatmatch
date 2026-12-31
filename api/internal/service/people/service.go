@@ -23,6 +23,7 @@ type Users interface {
 
 type Pairs interface {
 	Pass(ctx context.Context, userID, targetID uuid.UUID) error
+	Like(ctx context.Context, userID uuid.UUID) error
 	ClearPasses(ctx context.Context, userID uuid.UUID) error
 	Respond(ctx context.Context, from, to uuid.UUID, message string) (state entity.State, changed bool, err error)
 	Accept(ctx context.Context, me, from uuid.UUID) (bool, error)
@@ -100,6 +101,13 @@ func (s *Service) Pass(ctx context.Context, me entity.User, id uuid.UUID) error 
 		return err
 	}
 	return s.pairs.Pass(ctx, me.ID, id)
+}
+
+func (s *Service) Like(ctx context.Context, me entity.User, id uuid.UUID) error {
+	if _, err := s.Card(ctx, me, id); err != nil {
+		return err
+	}
+	return s.pairs.Like(ctx, me.ID)
 }
 
 func (s *Service) Respond(ctx context.Context, me entity.User, id uuid.UUID, message string) (entity.State, error) {

@@ -94,6 +94,8 @@ export const api = {
   responses: () => call<Card[]>('GET', '/responses'),
   person: (id: string) => call<Card>('GET', `/people/${id}`),
   pass: (id: string) => call<void>('POST', `/people/${id}/pass`),
+  /** Свайп вправо: только для статистики, сам отклик уходит в respond. */
+  like: (id: string) => call<void>('POST', `/people/${id}/like`),
   respond: (id: string, message: string) => call<{ state: State }>('POST', `/people/${id}/response`, { message }),
   accept: (id: string) => call<void>('POST', `/people/${id}/accept`),
   /** Забрать свой отклик или отказать на чужой. Мэтч так не удалить: на него 404. */

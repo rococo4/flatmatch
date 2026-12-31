@@ -347,7 +347,7 @@ function Main({ me, setMe, stations, eager }: Common & { eager: boolean }) {
             : <FeedTab me={me} person={current} after={feed.people[1]} onCopied={copied}
                 onAddHome={() => open({ name: 'myHome' })} onFilters={() => open({ name: 'filters' })}
                 onNext={() => next(current!.id)} onAgain={feed.skipped ? showSkipped : undefined}
-                onRespond={() => respond(current!)} onHome={() => open({ name: 'theirHome', person: current! })} />)}
+                onRespond={() => { api.like(current!.id).catch(() => undefined); respond(current!); }} onHome={() => open({ name: 'theirHome', person: current! })} />)}
           {tab === 'replies' && <RepliesTab cards={cards} onOpen={(card) => void openPerson(card.person.id)} onRemove={removeCard} />}
           {tab === 'me' && <ProfileTab me={me} onAbout={() => { setDraft(aboutOf(me)); open({ name: 'about' }); }} onWish={() => open({ name: 'wish' })}
             onLife={() => open({ name: 'life' })} onHome={() => open({ name: 'myHome' })} onShown={(shown) => void saveShown(shown)} onCopied={copied} />}

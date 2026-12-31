@@ -1,0 +1,1349 @@
+{
+  "uid": "flatmatch-product",
+  "title": "Flat Match · Продукт",
+  "tags": [
+    "flatmatch"
+  ],
+  "timezone": "Europe/Moscow",
+  "schemaVersion": 40,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "step",
+        "label": "Шаг",
+        "type": "custom",
+        "query": "Час : hour, День : day, Неделя : week",
+        "current": {
+          "text": "День",
+          "value": "day",
+          "selected": true
+        },
+        "options": [
+          {
+            "text": "Час",
+            "value": "hour",
+            "selected": false
+          },
+          {
+            "text": "День",
+            "value": "day",
+            "selected": true
+          },
+          {
+            "text": "Неделя",
+            "value": "week",
+            "selected": false
+          }
+        ],
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "links": [
+    {
+      "title": "Flat Match",
+      "type": "dashboards",
+      "tags": [
+        "flatmatch"
+      ],
+      "asDropdown": false,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Анкет всего",
+      "description": "Сколько людей заполнили «О тебе» за всё время.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "SELECT count(*) FROM stats.people WHERE joined_at IS NOT NULL",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Видны в ленте",
+      "description": "Анкета заполнена, не скрыта, не забанена, заходили за 30 дней.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flatmatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flatmatch-prom"
+          },
+          "expr": "flatmatch_people_visible",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Выбор у человека",
+      "description": "Сколько людей в среднем может увидеть один человек с учётом пола (медиана). Меньше 5 — лента пустая, от 15 — живая.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flatmatch-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flatmatch-prom"
+          },
+          "expr": "flatmatch_people_choice",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 5
+              },
+              {
+                "color": "green",
+                "value": 15
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Мэтчей всего",
+      "description": "За всё время, вместе с удалёнными.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "SELECT count(*) FROM stats.responses WHERE matched_at IS NOT NULL",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Заходили сегодня",
+      "description": "Разных людей с полуночи по Москве.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "SELECT count(*) FROM stats.visits WHERE day = (now() AT TIME ZONE 'Europe/Moscow')::date",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Заходили за 7 дней",
+      "description": "Разных людей за последние семь дней.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "SELECT count(DISTINCT person) FROM stats.visits WHERE day > (now() AT TIME ZONE 'Europe/Moscow')::date - 7",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "type": "row",
+      "title": "Рост",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Анкеты всего",
+      "description": "Сколько заполненных анкет было к этому моменту.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "WITH s AS (SELECT generate_series(date_trunc('$step', $__timeFrom()::timestamptz AT TIME ZONE 'Europe/Moscow'), $__timeTo()::timestamptz AT TIME ZONE 'Europe/Moscow', '1 $step'::interval) AS t)\nSELECT least((s.t + interval '1 $step') AT TIME ZONE 'Europe/Moscow', now()) AS \"time\", (SELECT count(*) FROM stats.people WHERE joined_at < (s.t + interval '1 $step') AT TIME ZONE 'Europe/Moscow') AS \"Анкет\"\nFROM s ORDER BY t",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "auto",
+            "pointSize": 6,
+            "axisSoftMin": 0,
+            "spanNulls": true
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Новые анкеты",
+      "description": "За каждый час, день или неделю: переключатель «Шаг» наверху.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "WITH s AS (SELECT generate_series(date_trunc('$step', $__timeFrom()::timestamptz AT TIME ZONE 'Europe/Moscow'), $__timeTo()::timestamptz AT TIME ZONE 'Europe/Moscow', '1 $step'::interval) AS t)\nSELECT s.t AT TIME ZONE 'Europe/Moscow' AS \"time\", (SELECT count(*) FROM stats.people WHERE joined_at >= s.t AT TIME ZONE 'Europe/Moscow' AND joined_at < (s.t + interval '1 $step') AT TIME ZONE 'Europe/Moscow') AS \"Новых анкет\"\nFROM s ORDER BY t",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "barAlignment": 1,
+            "barWidthFactor": 0.7,
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "axisSoftMin": 0,
+            "axisSoftMax": 3,
+            "axisBorderShow": false
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Мэтчи",
+      "description": "Сколько пар совпало за каждый шаг.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "WITH s AS (SELECT generate_series(date_trunc('$step', $__timeFrom()::timestamptz AT TIME ZONE 'Europe/Moscow'), $__timeTo()::timestamptz AT TIME ZONE 'Europe/Moscow', '1 $step'::interval) AS t)\nSELECT s.t AT TIME ZONE 'Europe/Moscow' AS \"time\", (SELECT count(*) FROM stats.responses WHERE matched_at >= s.t AT TIME ZONE 'Europe/Moscow' AND matched_at < (s.t + interval '1 $step') AT TIME ZONE 'Europe/Moscow') AS \"Мэтчей\"\nFROM s ORDER BY t",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "barAlignment": 1,
+            "barWidthFactor": 0.7,
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "axisSoftMin": 0,
+            "axisSoftMax": 3,
+            "axisBorderShow": false
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Отклики",
+      "description": "Отправленные отклики. Забранные обратно не считаются.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "WITH s AS (SELECT generate_series(date_trunc('$step', $__timeFrom()::timestamptz AT TIME ZONE 'Europe/Moscow'), $__timeTo()::timestamptz AT TIME ZONE 'Europe/Moscow', '1 $step'::interval) AS t)\nSELECT s.t AT TIME ZONE 'Europe/Moscow' AS \"time\", (SELECT count(*) FROM stats.responses WHERE created_at >= s.t AT TIME ZONE 'Europe/Moscow' AND created_at < (s.t + interval '1 $step') AT TIME ZONE 'Europe/Moscow') AS \"Откликов\"\nFROM s ORDER BY t",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "barAlignment": 1,
+            "barWidthFactor": 0.7,
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "axisSoftMin": 0,
+            "axisSoftMax": 3,
+            "axisBorderShow": false
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "Свайпы",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "barchart",
+      "title": "Свайпов на одного человека",
+      "description": "В среднем на каждого, кто листал ленту в этот час, день или неделю.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "WITH s AS (SELECT generate_series(date_trunc('$step', $__timeFrom()::timestamptz AT TIME ZONE 'Europe/Moscow'), $__timeTo()::timestamptz AT TIME ZONE 'Europe/Moscow', '1 $step'::interval) AS t)\nSELECT to_char(s.t, CASE '$step' WHEN 'hour' THEN 'DD.MM HH24:00' ELSE 'DD.MM' END) AS \"Когда\",\n  (SELECT round(count(*) FILTER (WHERE side = 'left')::numeric / greatest(count(DISTINCT person), 1), 1) FROM stats.swipes WHERE created_at >= s.t AT TIME ZONE 'Europe/Moscow' AND created_at < (s.t + interval '1 $step') AT TIME ZONE 'Europe/Moscow') AS \"Влево\",\n  (SELECT round(count(*) FILTER (WHERE side = 'right')::numeric / greatest(count(DISTINCT person), 1), 1) FROM stats.swipes WHERE created_at >= s.t AT TIME ZONE 'Europe/Moscow' AND created_at < (s.t + interval '1 $step') AT TIME ZONE 'Europe/Moscow') AS \"Вправо\"\nFROM s ORDER BY t",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 16,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "axisSoftMin": 0,
+            "axisBorderShow": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Влево"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Вправо"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Когда",
+        "orientation": "vertical",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "showValue": "never",
+        "stacking": "none",
+        "xTickLabelSpacing": 90,
+        "barRadius": 0.1
+      }
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "За весь период",
+      "description": "В среднем на человека, кто листал.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "SELECT round(count(*) FILTER (WHERE side = 'left')::numeric / greatest(count(DISTINCT person), 1), 1) AS \"Влево\", round(count(*) FILTER (WHERE side = 'right')::numeric / greatest(count(DISTINCT person), 1), 1) AS \"Вправо\" FROM stats.swipes WHERE $__timeFilter(created_at)",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 22,
+        "w": 4,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Вправо и отправка",
+      "description": "Доля свайпов вправо и сколько из них дошло до отправленного отклика. Остальные передумали на экране сообщения.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "SELECT 100.0 * count(*) FILTER (WHERE side = 'right') / nullif(count(*), 0) AS \"Вправо из всех\", least(100, 100.0 * (SELECT count(*) FROM stats.responses WHERE $__timeFilter(created_at)) / nullif(count(*) FILTER (WHERE side = 'right'), 0)) AS \"Отправили отклик\" FROM stats.swipes WHERE $__timeFilter(created_at)",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 20,
+        "y": 22,
+        "w": 4,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "unit": "percent",
+          "decimals": 0,
+          "noValue": "—"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 16,
+      "type": "row",
+      "title": "Путь человека",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 17,
+      "type": "barchart",
+      "title": "Воронка новых людей",
+      "description": "Кто впервые открыл приложение за выбранный период и как далеко дошёл.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "WITH p AS (SELECT * FROM stats.people WHERE $__timeFilter(created_at))\nSELECT stage AS \"Шаг\", n AS \"Людей\" FROM (VALUES\n (1, 'Открыли', (SELECT count(*) FROM p)),\n (2, 'Заполнили анкету', (SELECT count(joined_at) FROM p)),\n (3, 'Листали', (SELECT count(*) FROM p WHERE person IN (SELECT person FROM stats.swipes))),\n (4, 'Откликнулись', (SELECT count(*) FROM p WHERE person IN (SELECT from_person FROM stats.responses))),\n (5, 'Есть мэтч', (SELECT count(*) FROM p WHERE person IN (SELECT unnest(ARRAY[from_person, to_person]) FROM stats.responses WHERE matched_at IS NOT NULL)))\n) AS v(o, stage, n) ORDER BY o",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "decimals": 0,
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "axisSoftMin": 0,
+            "axisSoftMax": 3,
+            "axisBorderShow": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        },
+        "xField": "Шаг",
+        "orientation": "horizontal",
+        "barWidth": 0.6,
+        "groupWidth": 0.7,
+        "showValue": "always",
+        "stacking": "none",
+        "barRadius": 0.1
+      }
+    },
+    {
+      "id": 18,
+      "type": "table",
+      "title": "Откуда приходят",
+      "description": "Код ссылки src_… из рекламы, «по карточке» — по чужой ссылке, «сам» — без метки. По этой таблице видно, какой канал окупается.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "SELECT CASE p.source WHEN 'share' THEN 'по карточке' ELSE p.source END AS \"Откуда\", count(*) AS \"Открыли\", count(p.joined_at) AS \"Анкет\", round(100.0 * count(p.joined_at) / count(*)) AS \"Анкет, %\", count(*) FILTER (WHERE p.person IN (SELECT from_person FROM stats.responses)) AS \"Откликнулись\", count(*) FILTER (WHERE p.person IN (SELECT unnest(ARRAY[from_person, to_person]) FROM stats.responses WHERE matched_at IS NOT NULL)) AS \"С мэтчем\"\nFROM stats.people p WHERE $__timeFilter(p.created_at) GROUP BY 1 ORDER BY 2 DESC",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "custom": {
+            "minWidth": 60
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Откуда"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Заходили за день",
+      "description": "Разных людей за день по Москве.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "WITH s AS (SELECT generate_series(date_trunc('day', $__timeFrom()::timestamptz AT TIME ZONE 'Europe/Moscow'), $__timeTo()::timestamptz AT TIME ZONE 'Europe/Moscow', '1 day'::interval) AS t)\nSELECT s.t AT TIME ZONE 'Europe/Moscow' AS \"time\", (SELECT count(*) FROM stats.visits WHERE day = s.t::date) AS \"Людей\"\nFROM s ORDER BY t",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "barAlignment": 1,
+            "barWidthFactor": 0.7,
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "axisSoftMin": 0,
+            "axisSoftMax": 3,
+            "axisBorderShow": false
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "table",
+      "title": "Возвращаются ли",
+      "description": "По неделям прихода: сколько зашли на следующий день и на второй неделе. Прочерк — ещё рано судить.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "WITH p AS (SELECT person, (created_at AT TIME ZONE 'Europe/Moscow')::date AS d FROM stats.people), t AS (SELECT (now() AT TIME ZONE 'Europe/Moscow')::date AS d)\nSELECT to_char(date_trunc('week', p.d), 'DD.MM') AS \"Неделя с\", count(*) AS \"Пришли\",\n round(100.0 * count(*) FILTER (WHERE p.d + 1 < t.d AND EXISTS (SELECT 1 FROM stats.visits v WHERE v.person = p.person AND v.day = p.d + 1)) / nullif(count(*) FILTER (WHERE p.d + 1 < t.d), 0)) AS \"Через день, %\",\n round(100.0 * count(*) FILTER (WHERE p.d + 13 < t.d AND EXISTS (SELECT 1 FROM stats.visits v WHERE v.person = p.person AND v.day BETWEEN p.d + 7 AND p.d + 13)) / nullif(count(*) FILTER (WHERE p.d + 13 < t.d), 0)) AS \"Через неделю, %\"\nFROM p, t WHERE $__timeFilter(p.d::timestamptz) GROUP BY date_trunc('week', p.d) ORDER BY date_trunc('week', p.d) DESC",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 41,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "noValue": "—"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 21,
+      "type": "row",
+      "title": "Баланс и ответы",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 22,
+      "type": "barchart",
+      "title": "Кто в базе",
+      "description": "Перекос видно сразу: нужны и те, кто ищет, и те, у кого есть жильё.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "SELECT CASE gender WHEN 'male' THEN 'Парни' ELSE 'Девушки' END AS \"Кто\", count(*) FILTER (WHERE NOT has_home) AS \"Ищут жильё\", count(*) FILTER (WHERE has_home) AS \"Есть жильё\" FROM stats.people WHERE joined_at IS NOT NULL AND NOT banned GROUP BY 1 ORDER BY 1",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "decimals": 0,
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "axisSoftMin": 0,
+            "axisSoftMax": 3,
+            "axisBorderShow": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ищут жильё"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Есть жильё"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Кто",
+        "orientation": "horizontal",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "showValue": "always",
+        "stacking": "none",
+        "barRadius": 0.1
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Отвечают на отклик",
+      "description": "Доля откликов старше суток, на которые ответили согласием или отказом.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "SELECT 100.0 * count(*) FILTER (WHERE matched_at IS NOT NULL OR closed_at IS NOT NULL) / nullif(count(*), 0) FROM stats.responses WHERE $__timeFilter(created_at) AND created_at < now() - interval '1 day'",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 50,
+        "w": 4,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "unit": "percent",
+          "decimals": 0,
+          "noValue": "—"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 24,
+      "type": "stat",
+      "title": "Время до ответа",
+      "description": "Медиана от отклика до согласия или отказа.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "SELECT extract(epoch FROM percentile_cont(0.5) WITHIN GROUP (ORDER BY least(matched_at, closed_at) - created_at)) / 3600 FROM stats.responses WHERE $__timeFilter(created_at) AND (matched_at IS NOT NULL OR closed_at IS NOT NULL)",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 50,
+        "w": 4,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "unit": "suffix: ч",
+          "decimals": 1,
+          "noValue": "—"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 25,
+      "type": "stat",
+      "title": "Ответили про быт",
+      "description": "Доля анкет, где заполнены все пять вопросов.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "flatmatch-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "flatmatch-db"
+          },
+          "rawSql": "SELECT 100.0 * count(*) FILTER (WHERE life_answers = 5) / nullif(count(*), 0) FROM stats.people WHERE joined_at IS NOT NULL",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 20,
+        "y": 50,
+        "w": 4,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "unit": "percent",
+          "decimals": 0,
+          "noValue": "—"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto"
+      }
+    }
+  ]
+}

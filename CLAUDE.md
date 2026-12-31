@@ -114,6 +114,8 @@ api/internal/service   profile (своё), people (лента и пары), bot 
 api/internal/httpapi   маршруты, вход по initData, DTO
 api/internal/tgbot     Bot API; tgfake — заглушка Telegram для тестов и стенда
 api/internal/stations  станции и их округа, правится руками
+api/internal/metrics   счётчики для Prometheus, адрес /metrics наружу закрыт
+monitoring             Prometheus, графики и установка на сервере
 web/src                App (вкладки и переходы), screens, ui, api, format
 ```
 
@@ -121,9 +123,14 @@ web/src                App (вкладки и переходы), screens, ui, ap
   Интерфейсы объявляет потребитель. `entity` ни от кого не зависит.
 - В `api/` (Go и SQL) комментариев нет, кроме `//go:`, `//nolint` и `-- +goose`.
   Порядок в файле: константы, типы, `var`, публичные функции, приватные.
-- Пять таблиц: `users`, `homes`, `responses`, `passes`, `outbox`. Что можно
-  вычислить, не хранится: статус жилья, видимость, мэтч (`responses.matched_at`
-  без `closed_at`), округ станции.
+- Пять таблиц для продукта: `users`, `homes`, `responses`, `passes`, `outbox`. Что
+  можно вычислить, не хранится: статус жилья, видимость, мэтч (`responses.matched_at`
+  без `closed_at`), округ станции. Ещё две только для статистики: `swipes` (каждый
+  свайп; `passes` для счёта не годится, её чистит «Показать ещё раз») и `visits`
+  (кто в какой день заходил).
+- Графики в Grafana соседа по серверу, папка «Flat Match»: `monitoring/`. База ей
+  видна только через обезличенные сводки схемы `stats`, пользователь `flatmatch_dash`.
+  Новую цифру добавляем в `stats` миграцией, техническую — в `internal/metrics`.
 - На пару людей одна строка в `responses`, это держит уникальный индекс по
   неупорядоченной паре: два встречных отклика дают один мэтч.
 - React + TypeScript + Vite, цвета из темы Telegram. Своих библиотек UI нет.

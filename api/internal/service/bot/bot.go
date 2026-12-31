@@ -48,6 +48,10 @@ type Outbox interface {
 	Drop(ctx context.Context, id int64) error
 }
 
+type Meter interface {
+	Message(typ entity.EventType, result string)
+}
+
 type Photos interface {
 	Read(key string) ([]byte, error)
 }
@@ -58,6 +62,7 @@ type Service struct {
 	people        People
 	outbox        Outbox
 	photos        Photos
+	meter         Meter
 	appURL        string
 	moderatorChat int64
 	albumSent     int64
@@ -67,10 +72,10 @@ type Service struct {
 //go:embed start.jpg
 var startPhoto []byte
 
-func New(telegram Telegram, users Users, people People, outbox Outbox, photos Photos,
+func New(telegram Telegram, users Users, people People, outbox Outbox, photos Photos, meter Meter,
 	appURL string, moderatorChat int64, log *slog.Logger,
 ) *Service {
-	return &Service{telegram: telegram, users: users, people: people, outbox: outbox, photos: photos,
+	return &Service{telegram: telegram, users: users, people: people, outbox: outbox, photos: photos, meter: meter,
 		appURL: appURL, moderatorChat: moderatorChat, log: log}
 }
 

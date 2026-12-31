@@ -22,10 +22,19 @@ type Repo struct{ db *pgxpool.Pool }
 func New(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 
 func (r *Repo) Pass(ctx context.Context, userID, targetID uuid.UUID) error {
-	_, err := r.db.Exec(ctx, `INSERT INTO passes (user_id, target_id) VALUES ($1, $2)
+	_, err := r.db.Exec(ctx, `
+		WITH swiped AS (INSERT INTO swipes (user_id, side) VALUES ($1, 'left'))
+		INSERT INTO passes (user_id, target_id) VALUES ($1, $2)
 		ON CONFLICT (user_id, target_id) DO UPDATE SET created_at = now()`, userID, targetID)
 	if err != nil {
 		return fmt.Errorf("pass %s: %w", targetID, err)
+	}
+	return nil
+}
+
+func (r *Repo) Like(ctx context.Context, userID uuid.UUID) error {
+	if _, err := r.db.Exec(ctx, `INSERT INTO swipes (user_id, side) VALUES ($1, 'right')`, userID); err != nil {
+		return fmt.Errorf("remember a swipe to the right: %w", err)
 	}
 	return nil
 }

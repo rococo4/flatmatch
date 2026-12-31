@@ -25,8 +25,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"flatmatch/api/internal/config"
+	"flatmatch/api/internal/metrics"
 	"flatmatch/api/internal/photostore"
 	"flatmatch/api/internal/postgres/pgtest"
+	"flatmatch/api/internal/repo/usersrepo"
 	"flatmatch/api/internal/service/bot"
 	"flatmatch/api/internal/tgbot"
 	"flatmatch/api/internal/tgbot/tgfake"
@@ -796,6 +798,54 @@ func TestSourceKeepsTheFirst(t *testing.T) {
 	}
 }
 
+func TestStatsForTheDashboards(t *testing.T) {
+	a := newApp(t)
+	ilya, anya, mark := a.joined(1, "Илья", obj{"gender": "male"}), a.joined(2, "Аня", nil), a.joined(3, "Марк", obj{"gender": "male", "mate": "female"})
+	a.stranger(4, "Гость").ok("GET", "/me", nil)
+	count := func(sql string) int {
+		t.Helper()
+		var n int
+		a.scan(&n, "SELECT count(*) FROM stats."+sql)
+		return n
+	}
+
+	ilya.ok("POST", "/people/"+anya.id+"/pass", nil)
+	ilya.ok("DELETE", "/feed/skipped", nil)
+	ilya.ok("POST", "/people/"+anya.id+"/like", nil)
+	ilya.fails(http.StatusNotFound, "POST", "/people/"+mark.id+"/like", nil)
+	ilya.respond(anya, "")
+	anya.ok("POST", "/people/"+ilya.id+"/accept", nil)
+	anya.inbox()
+	for sql, want := range map[string]int{
+		"people": 4, "people WHERE joined_at IS NOT NULL": 3, "visits": 4,
+		"swipes WHERE side = 'left'": 1, "swipes WHERE side = 'right'": 1,
+		"responses WHERE matched_at IS NOT NULL": 1, "messages WHERE type = 'matched' AND done_at IS NOT NULL": 2,
+	} {
+		if got := count(sql); got != want {
+			t.Errorf("stats.%s = %d, want %d", sql, got, want)
+		}
+	}
+
+	visible, choice, err := usersrepo.New(a.db).Crowd(t.Context())
+	if err != nil || visible != 3 || choice != 1 {
+		t.Errorf("crowd = %d, %v, %v", visible, choice, err)
+	}
+
+	w := httptest.NewRecorder()
+	a.http.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	for _, want := range []string{
+		`flatmatch_http_request_seconds_count{code="204",method="POST",route="/api/v1/people/{id}/pass"} 1`,
+		`flatmatch_bot_messages_total{result="sent",type="matched"} 2`, "flatmatch_db_connections_max", "go_goroutines",
+	} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("no %q in the metrics", want)
+		}
+	}
+	if strings.Contains(w.Body.String(), ilya.id) {
+		t.Error("the metrics carry a person's id")
+	}
+}
+
 func TestStations(t *testing.T) {
 	_, raw := newApp(t).stranger(1, "Аня").call("GET", "/stations", nil)
 	var list []struct {
@@ -827,7 +877,7 @@ func newApp(t *testing.T) *app {
 	handler, botSvc, _ := wire(config.Config{
 		BotToken: token, BotUsername: "test_bot", AppURL: "https://app.test", TelegramAPI: server.URL,
 		InitDataTTL: time.Hour, ModerationChatID: moderator,
-	}, db, photos, slog.New(slog.DiscardHandler))
+	}, db, photos, metrics.New(db), slog.New(slog.DiscardHandler))
 	return &app{t: t, db: db, http: handler, bot: botSvc, telegram: telegram, photos: dir}
 }
 

@@ -25,15 +25,15 @@ const userColumns = `
 
 const cost = `h.rent + coalesce(h.bills, 0)`
 
-const suits = `u.id <> $1 AND u.mate IN ('any', $2) AND $3 IN ('any', u.gender)`
-
 const unpaired = `NOT EXISTS (SELECT 1 FROM responses r WHERE (r.from_id, r.to_id) IN (($1, u.id), (u.id, $1))
 	AND NOT (r.matched_at IS NULL AND coalesce(r.closed_at < now() - interval '7 days', false)))`
 
 type Repo struct{ db *pgxpool.Pool }
 
-var listed = fmt.Sprintf(`u.joined_at IS NOT NULL AND u.shown AND NOT u.banned
-	AND u.seen_at > now() - interval '%d days'`, entity.HideAfterDays)
+var (
+	listed = listedAs("u")
+	suits  = suitsTo("$1", "$2", "$3")
+)
 
 func New(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 
@@ -44,6 +44,8 @@ func (r *Repo) Seen(ctx context.Context, tgID int64, name, username string) (ent
 			ON CONFLICT (tg_id) DO UPDATE
 			SET name = excluded.name, username = excluded.username, seen_at = now(), push_blocked = false
 			RETURNING *
+		), visited AS (
+			INSERT INTO visits (user_id) SELECT id FROM u ON CONFLICT DO NOTHING
 		), renamed AS (
 			INSERT INTO outbox (user_id, type) SELECT u.id, 'review' FROM u, old
 			WHERE old.name <> u.name AND u.joined_at IS NOT NULL
@@ -193,6 +195,27 @@ func (r *Repo) Feed(ctx context.Context, v entity.User, q entity.FeedQuery) ([]e
 		return nil, fmt.Errorf("read the feed: %w", err)
 	}
 	return collect(rows)
+}
+
+func (r *Repo) Crowd(ctx context.Context) (visible int, choice float64, err error) {
+	err = r.db.QueryRow(ctx, `
+		SELECT count(*), coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY fits), 0) FROM (
+			SELECT (SELECT count(*) FROM users u WHERE `+listed+` AND `+suitsTo("v.id", "v.gender", "v.mate")+`) AS fits
+			FROM users v WHERE `+listedAs("v")+`
+		) AS crowd`).Scan(&visible, &choice)
+	if err != nil {
+		return 0, 0, fmt.Errorf("count visible people: %w", err)
+	}
+	return visible, choice, nil
+}
+
+func listedAs(user string) string {
+	return fmt.Sprintf(`%[1]s.joined_at IS NOT NULL AND %[1]s.shown AND NOT %[1]s.banned
+		AND %[1]s.seen_at > now() - interval '%[2]d days'`, user, entity.HideAfterDays)
+}
+
+func suitsTo(id, gender, mate string) string {
+	return fmt.Sprintf(`u.id <> %s AND u.mate IN ('any', %s) AND %s IN ('any', u.gender)`, id, gender, mate)
 }
 
 func scanUser(row pgx.Row) (entity.User, error) {

@@ -15,6 +15,7 @@ import (
 
 	"flatmatch/api/internal/config"
 	"flatmatch/api/internal/httpapi"
+	"flatmatch/api/internal/metrics"
 	"flatmatch/api/internal/photostore"
 	"flatmatch/api/internal/postgres"
 	"flatmatch/api/internal/repo/outboxrepo"
@@ -28,7 +29,10 @@ import (
 	"flatmatch/api/migrations"
 )
 
-const shutdownGrace = 15 * time.Second
+const (
+	shutdownGrace = 15 * time.Second
+	crowdTick     = time.Minute
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -61,7 +65,9 @@ func run() error {
 		return err
 	}
 
-	handler, botSvc, telegram := wire(cfg, db, photos, log)
+	meter := metrics.New(db)
+	handler, botSvc, telegram := wire(cfg, db, photos, meter, log)
+	go meter.Watch(ctx, crowdTick, log, usersrepo.New(db).Crowd)
 	server := &http.Server{
 		Addr:              cfg.APIAddr,
 		Handler:           handler,
@@ -105,7 +111,7 @@ func run() error {
 	return errors.Join(runErr, server.Shutdown(shutdownCtx))
 }
 
-func wire(cfg config.Config, db *pgxpool.Pool, photos *photostore.Dir, log *slog.Logger) (
+func wire(cfg config.Config, db *pgxpool.Pool, photos *photostore.Dir, meter *metrics.Metrics, log *slog.Logger) (
 	http.Handler, *bot.Service, *tgbot.Client,
 ) {
 	users, outbox := usersrepo.New(db), outboxrepo.New(db)
@@ -114,8 +120,9 @@ func wire(cfg config.Config, db *pgxpool.Pool, photos *photostore.Dir, log *slog
 	api := httpapi.API{
 		BotUsername: cfg.BotUsername, Log: log, DB: db, Validator: tma.NewValidator(cfg.BotToken, cfg.InitDataTTL), Accounts: users,
 		Profile: profile.New(users, outbox, photos, telegram, log), People: peopleSvc, Photos: photos.Handler(),
+		Metrics: meter.Handler(), Observe: meter.Observe,
 	}
 	return api.Handler(),
-		bot.New(telegram, users, peopleSvc, outbox, photos, cfg.AppURL, cfg.ModerationChatID, log),
+		bot.New(telegram, users, peopleSvc, outbox, photos, meter, cfg.AppURL, cfg.ModerationChatID, log),
 		telegram
 }

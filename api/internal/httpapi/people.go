@@ -80,6 +80,8 @@ func (a API) respond(w http.ResponseWriter, r *http.Request) {
 
 func (a API) pass(w http.ResponseWriter, r *http.Request) { a.act(w, r, a.People.Pass) }
 
+func (a API) like(w http.ResponseWriter, r *http.Request) { a.act(w, r, a.People.Like) }
+
 func (a API) accept(w http.ResponseWriter, r *http.Request) { a.act(w, r, a.People.Accept) }
 
 func (a API) remove(w http.ResponseWriter, r *http.Request) { a.act(w, r, a.People.Remove) }

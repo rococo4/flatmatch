@@ -44,6 +44,7 @@ func (s *Service) Deliver(ctx context.Context) {
 		}
 		switch {
 		case err == nil:
+			s.meter.Message(e.Type, "sent")
 		case errors.Is(err, entity.ErrNotFound):
 			if err := s.outbox.Drop(ctx, e.ID); err != nil {
 				log.Error("forget an outdated message", "error", err)
@@ -52,6 +53,7 @@ func (s *Service) Deliver(ctx context.Context) {
 			continue
 		case e.Type != entity.EventReview && tgbot.Unreachable(err):
 			log.Info("the bot is blocked by this user")
+			s.meter.Message(e.Type, "blocked")
 			if err := s.users.SavePushBlocked(ctx, e.UserID, true); err != nil {
 				log.Error("remember the block", "error", err)
 				return
@@ -59,8 +61,10 @@ func (s *Service) Deliver(ctx context.Context) {
 			continue
 		case e.Type != entity.EventReview && tgbot.Hopeless(err):
 			log.Error("Telegram refused the message, dropping it", "error", err)
+			s.meter.Message(e.Type, "refused")
 		default:
 			log.Warn("could not deliver, will retry", "error", err)
+			s.meter.Message(e.Type, "retry")
 			return
 		}
 		if err := s.outbox.Done(ctx, e.ID); err != nil {

@@ -39,15 +39,18 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" true 2>/dev/null \
 
 # На этой же машине живут чужие сайты: они выходят в интернет через наш Caddy.
 # Какие отвечали до выкатки, те должны отвечать и после.
+# Спрашиваем с самого сервера: сеть на этой машине может барахлить и всё скрыть.
 sites() {
-  ssh "$HOST" "cd $REMOTE_DIR && docker compose exec -T caddy caddy adapt --config /etc/caddy/Caddyfile 2>/dev/null" </dev/null \
-    | grep -oE '"host":\[[^]]*\]' | grep -oE '[a-z0-9.-]+\.[a-z]{2,}' | sort -u \
-    | while read -r site; do
-        code="$(curl -s -o /dev/null -m 15 -w '%{http_code}' "https://$site/" || true)"
-        case "$code" in 000 | 50?) ;; *) echo "$site" ;; esac
-      done
+  ssh "$HOST" "cd $REMOTE_DIR
+    docker compose exec -T caddy caddy adapt --config /etc/caddy/Caddyfile 2>/dev/null \\
+      | grep -oE '\"host\":\[[^]]*\]' | grep -oE '[a-z0-9.-]+\.[a-z]{2,}' | sort -u \\
+      | while read -r site; do
+          code=\$(curl -s -o /dev/null -m 10 -w '%{http_code}' --resolve \$site:443:127.0.0.1 https://\$site/)
+          case \$code in 000 | 50?) ;; *) echo \$site ;; esac
+        done" </dev/null
 }
 before="$(sites)"
+[ -n "$before" ] || die "не отвечает ни один сайт или не вышло спросить — сначала разберись, потом выкатывай"
 say "сейчас отвечают: $(echo $before)"
 
 say "выкатываю $(git log -1 --format='%h %s') на $HOST"
